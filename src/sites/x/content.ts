@@ -7,7 +7,8 @@ import { ext } from "../../shared/ext-api.ts";
 import { FILM_START } from "../film/protocol.ts";
 import { runPageController } from "../../shared/page-runtime.ts";
 import { isPaused, siteSwitchOn } from "../../shared/switches.ts";
-import { DEFAULTS, STORAGE_KEYS } from "../../shared/settings.ts";
+import { DEFAULTS, STORAGE_KEYS, countsWho } from "../../shared/settings.ts";
+import { countSeenPosts, watchPosts } from "./seen.ts";
 
 const numberOr = (value: unknown, fallback: number): number =>
   Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -61,7 +62,8 @@ function filmSlot(post: HTMLElement): HTMLElement {
  * keeps X's own rhythm. X can draw actions after the rest, so this is checked again every time.
  */
 function placeSlot(row: HTMLElement, slot: HTMLElement): void {
-  const share = [...row.children].filter((child) => child !== slot).at(-1) ?? null;
+  const last = row.lastElementChild;
+  const share = last === slot ? slot.previousElementSibling : last;
   if (slot.parentElement === row && slot.nextElementSibling === share) return;
   // X's icons change size between the timeline and a post's own page, so copy them, not a number.
   const neighbour = share?.querySelector("svg") ?? row.querySelector("svg");
@@ -72,10 +74,10 @@ function placeSlot(row: HTMLElement, slot: HTMLElement): void {
   row.insertBefore(slot, share);
 }
 
+const POST = 'article[data-testid="tweet"]';
+
 function addFilmButtons(): void {
-  for (const row of document.querySelectorAll<HTMLElement>(
-    'article[data-testid="tweet"] [role="group"]',
-  )) {
+  for (const row of document.querySelectorAll<HTMLElement>(`${POST} [role="group"]`)) {
     const slot =
       row.querySelector<HTMLElement>(`:scope > .${SLOT}`) ??
       filmSlot(row.closest<HTMLElement>("article")!);
@@ -83,33 +85,46 @@ function addFilmButtons(): void {
   }
 }
 
-let checking: ReturnType<typeof setTimeout> | undefined;
-const postWatcher = new MutationObserver(() => {
-  checking ??= setTimeout(() => {
-    checking = undefined;
-    addFilmButtons();
-  }, CHECK_EVERY_MS);
-});
+// One watch on the page for both the film buttons and counting posts seen: X changes its page
+// constantly, and each watch on all of it is woken by every change.
 let buttonsOn = false;
+let counting = false;
+let checking: ReturnType<typeof setTimeout> | undefined;
 
-function setFilmButtons(on: boolean): void {
-  if (on === buttonsOn) return;
-  buttonsOn = on;
-  if (on) {
-    addFilmButtons();
-    postWatcher.observe(document.documentElement, { subtree: true, childList: true });
+function checkPosts(): void {
+  clearTimeout(checking);
+  checking = undefined;
+  if (counting) watchPosts(document.querySelectorAll(POST));
+  if (buttonsOn) addFilmButtons();
+}
+
+const postWatcher = new MutationObserver(() => {
+  checking ??= setTimeout(checkPosts, CHECK_EVERY_MS);
+});
+
+function watchPostsFor(buttons: boolean, count: boolean): void {
+  const was = buttonsOn || counting;
+  if (buttonsOn && !buttons)
+    for (const slot of document.querySelectorAll(`.${SLOT}`)) slot.remove();
+  const changed = buttons !== buttonsOn || count !== counting;
+  buttonsOn = buttons;
+  counting = countSeenPosts(count);
+  if (!changed) return;
+  if (buttonsOn || counting) {
+    checkPosts();
+    if (!was) postWatcher.observe(document.documentElement, { subtree: true, childList: true });
     return;
   }
   postWatcher.disconnect();
   clearTimeout(checking);
   checking = undefined;
-  for (const slot of document.querySelectorAll(`.${SLOT}`)) slot.remove();
 }
 
 runPageController({
   render(raw, html) {
     const on = !isPaused(raw) && siteSwitchOn(raw, "x");
-    setFilmButtons(on && raw[STORAGE_KEYS.TWITTER_FILM_BUTTON] !== false);
+    // Counting is the time page's, so it follows that switch, not X's.
+    watchPostsFor(on && raw[STORAGE_KEYS.TWITTER_FILM_BUTTON] !== false, countsWho(raw));
     html.classList.toggle("uh-x-center", on && raw[STORAGE_KEYS.TWITTER_CENTER_TIMELINE] === true);
     const width = numberOr(raw[STORAGE_KEYS.TWITTER_WIDTH], DEFAULTS.TWITTER_WIDTH);
     setVariable(html, "--twitter-width", `${width}%`);

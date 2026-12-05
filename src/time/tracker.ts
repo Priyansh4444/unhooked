@@ -9,6 +9,8 @@ export interface Watch {
   host: string;
   since: number;
   stretch: number;
+  /** The channel or account on it, when there is one (time/who.ts). */
+  who?: string | null;
 }
 
 /** Part of a stretch of time that falls inside one hour of one day. */
@@ -17,6 +19,7 @@ export interface Slice {
   hour: number;
   host: string;
   seconds: number;
+  who?: string | null;
 }
 
 /** One unbroken visit to a site. `seconds` is time actually counted, `end - start` isn't. */
@@ -88,7 +91,13 @@ export function siteOfUrl(url: string | undefined): string | null {
 }
 
 /** Cuts a stretch of time at each hour boundary, in local time. */
-export function slicesBetween(host: string, from: number, to: number, sign = 1): Slice[] {
+export function slicesBetween(
+  host: string,
+  from: number,
+  to: number,
+  sign = 1,
+  who: string | null = null,
+): Slice[] {
   const slices: Slice[] = [];
   let at = from;
   while (at < to) {
@@ -101,6 +110,7 @@ export function slicesBetween(host: string, from: number, to: number, sign = 1):
       hour: when.getHours(),
       host,
       seconds: (sign * (until - at)) / 1000,
+      ...(who && { who }),
     });
     at = until;
   }
@@ -118,20 +128,23 @@ export interface Advance {
 /**
  * One step: credit what has passed to the site being counted, then take in what's in front now.
  * `wentIdle` says the site stopped being counted because the browser reported idle, which it does
- * IDLE_SECONDS after the last input, so that stretch wasn't anyone using the site.
+ * IDLE_SECONDS after the last input, so that stretch wasn't anyone using the site. `who` is the
+ * channel or account in front now; what has passed goes to the one that was.
  */
 export function advance(
   state: TrackerState,
   now: number,
   host: string | null,
   wentIdle = false,
+  who: string | null = null,
 ): Advance {
   const open: Record<string, Session> = { ...state.open };
   const slices: Slice[] = [];
   const { watch } = state;
 
   if (watch && now > watch.since && now - watch.since <= MAX_GAP_MS) {
-    slices.push(...slicesBetween(watch.host, watch.since, now));
+    const was = watch.who ?? null;
+    slices.push(...slicesBetween(watch.host, watch.since, now, 1, was));
     const session = open[watch.host];
     if (session)
       open[watch.host] = {
@@ -141,7 +154,7 @@ export function advance(
       };
     if (wentIdle && !host) {
       const from = Math.max(watch.stretch, now - IDLE_SECONDS * 1000);
-      slices.push(...slicesBetween(watch.host, from, now, -1));
+      slices.push(...slicesBetween(watch.host, from, now, -1, was));
       const counted = open[watch.host];
       if (counted)
         open[watch.host] = {
@@ -166,7 +179,9 @@ export function advance(
   return {
     state: {
       open,
-      watch: host ? { host, since: now, stretch: continuing ? watch!.stretch : now } : null,
+      watch: host
+        ? { host, since: now, stretch: continuing ? watch!.stretch : now, ...(who && { who }) }
+        : null,
     },
     slices,
     closed,
@@ -175,6 +190,7 @@ export function advance(
 
 /** What counts right now, from what the browser says about the front tab. */
 export interface FrontTab {
+  id?: number;
   url?: string;
   favIconUrl?: string;
   /** The window has the system's focus. */

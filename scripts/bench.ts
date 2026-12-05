@@ -2,6 +2,7 @@
 //   --check            calls and page changes against build/bench.json
 //   --update           records them
 //   --compare <ref>    this code against <ref> on this machine, and fails on a real slowdown
+//   --top              which of our functions ran most on each page, from a build that isn't minified
 //
 // Two kinds of number, because neither is enough alone. Counts (how often our code ran, what it
 // added to the page) are the same on any machine, so they can be recorded and catch slow creep.
@@ -24,6 +25,7 @@ const { values: flags } = parseArgs({
     update: { type: "boolean", default: false },
     live: { type: "boolean", default: false },
     scene: { type: "string" },
+    top: { type: "boolean", default: false },
   },
 });
 const RUNS = Number(flags.runs);
@@ -196,6 +198,8 @@ interface Sample {
   layouts: number;
   /** Times a function of ours ran. */
   calls: number;
+  /** For --top: "file name:line" and how often it ran. */
+  hot: [string, number][];
   nodes: number;
   listeners: number;
 }
@@ -237,11 +241,20 @@ async function measure(browser: Browser, scene: Scene, countCalls = false): Prom
   await cdp.send("HeapProfiler.collectGarbage");
   const m = await page.metrics();
   let calls = 0;
+  const hot: [string, number][] = [];
   if (countCalls) {
     const { result } = await cdp.send("Profiler.takePreciseCoverage");
     for (const script of result)
       if (script.url.startsWith("chrome-extension://"))
-        for (const fn of script.functions) calls += fn.ranges[0]?.count ?? 0;
+        for (const fn of script.functions) {
+          const count = fn.ranges[0]?.count ?? 0;
+          calls += count;
+          if (flags.top && count)
+            hot.push([
+              `${script.url.split("/").slice(3).join("/")} ${fn.functionName || "(anonymous)"}@${fn.ranges[0]!.startOffset}`,
+              count,
+            ]);
+        }
   }
   await page.close();
   const ms = (seconds = 0) => seconds * 1000;
@@ -254,6 +267,7 @@ async function measure(browser: Browser, scene: Scene, countCalls = false): Prom
     styleRecalcs: m.RecalcStyleCount ?? 0,
     layouts: m.LayoutCount ?? 0,
     calls,
+    hot: hot.sort((a, b) => b[1] - a[1]).slice(0, 15),
     nodes: m.Nodes ?? 0,
     listeners: m.JSEventListeners ?? 0,
   };
@@ -310,7 +324,7 @@ async function buildRef(ref: string): Promise<string> {
 
 await rm(WORK, { recursive: true, force: true });
 const here = join(WORK, "here");
-await buildExtension({ target: "chrome", outdir: here, minify: true });
+await buildExtension({ target: "chrome", outdir: here, minify: !flags.top });
 
 const plain = await launch(null);
 const ours = await launchWith(here);
@@ -333,7 +347,12 @@ for (const scene of sceneHtml) {
     nodes: withUs.nodes - without.nodes,
     listeners: withUs.listeners - without.listeners,
   };
+  if (flags.top) {
+    say(`\n#### ${scene.name}: ${withUs.calls} calls\n`);
+    for (const [where, count] of withUs.hot) say(`- ${count} ${where}`);
+  }
 }
+if (flags.top) process.exit(0);
 say("### What runs and what's added");
 say();
 say("| Page | Calls into our code | Nodes added | Listeners added |");
@@ -385,11 +404,15 @@ if (flags.compare || !flags.update) {
     }
   };
   const of = (scene: Scene, build: string) => samples.get(`${scene.name}/${build}`)!;
-  const middle = (scene: Scene, build: string, key: keyof Sample) =>
+  const middle = (scene: Scene, build: string, key: Exclude<keyof Sample, "hot">) =>
     round1(median(of(scene, build).map((each) => each[key])));
   /** Round by round, so whatever the machine was doing during that round doesn't count. */
-  const between = (scene: Scene, build: string, other: string, key: keyof Sample = "workMs") =>
-    round1(median(of(scene, build).map((each, i) => each[key] - of(scene, other)[i]![key])));
+  const between = (
+    scene: Scene,
+    build: string,
+    other: string,
+    key: Exclude<keyof Sample, "hot"> = "workMs",
+  ) => round1(median(of(scene, build).map((each, i) => each[key] - of(scene, other)[i]![key])));
   const tooSlow = (scene: Scene) => {
     const room = Math.max(SLOWER_MS, middle(scene, "ref", "workMs") * SLOWER_SHARE);
     const styleRoom = Math.max(

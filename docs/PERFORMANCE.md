@@ -47,6 +47,28 @@ The background uses about 1 MB while awake. It wakes once a minute only while so
 | Twitch's chat script watched every change to the whole page, and searched it on each one until it found a chat | 121 ms of script per 10 s on a page without chat | None measurable: it checks on a timer |
 | Twitch's hover card blurred what was behind it, repainting with the stream under it on every frame | A blur on every video frame | A solid card |
 
+## Where a page's memory goes
+
+On a stubbed x.com page in Chromium 155, the page alone holds 594 KB of script memory and 954 KB with Unhooked. Most of the 360 KB is what any extension that changes a page pays, before a line of its own runs:
+
+| | KB |
+| :-- | --: |
+| The separate world every extension's page scripts run in, even an empty one | 168 |
+| Using extension storage and messages at all | 18 |
+| Touching the page: the browser builds its page objects again for that world | 84 |
+| Unhooked's own code and data, all three scripts on X | about 90 |
+
+Merging X's three scripts into one would only save part of the last row, so they stay apart.
+
+## Calls into our code
+
+`bun run bench --top` names the functions that ran most on each page. A pass with it found two: reading a site's settings checked each key against the site's whole list of controls, on every change a page made to `<html>`, and X's film buttons copied each post's row of actions four times a second.
+
+| Page | Calls before | After |
+| :-- | --: | --: |
+| Busy X timeline | 11,533 | 2,814 |
+| YouTube watch page | 4,564 | 950 |
+
 ## How small it is
 
 | | Before | After |

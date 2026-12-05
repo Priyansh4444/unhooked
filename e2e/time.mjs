@@ -170,6 +170,121 @@ await until(
 );
 await iconPage.close();
 
+// ---- who: channels, streamers and accounts -------------------------------------------------------
+await ext.timeSeed([]);
+const whoSpent = async (key) =>
+  (await ext.timeDays()).reduce((sum, day) => sum + (day.who?.[key] ?? 0), 0);
+const seenOf = async (key) =>
+  (await ext.timeRead()).days.reduce((sum, day) => sum + (day.seen?.[key] ?? 0), 0);
+
+const streams = await newPage();
+await stub(streams, [["https://www.twitch.tv/", page]]);
+await streams.goto("https://www.twitch.tv/SomeStreamer", { waitUntil: "load" });
+await streams.bringToFront();
+await until("a stream's site is counted", async () => (await spentOn("twitch.tv")) >= 1);
+check(
+  "but not whose stream it is, until channels are turned on",
+  (await whoSpent("twitch.tv/somestreamer")) === 0 && !Object.keys(await ext.timeNames()).length,
+);
+await ext.set({ "unhooked.time.who": true });
+await until(
+  "time on a Twitch channel goes to the streamer",
+  async () => (await whoSpent("twitch.tv/somestreamer")) >= 1,
+);
+
+// YouTube's watch page, as it's drawn: the address doesn't say whose the video is, the page does.
+const video = (handle, name) =>
+  `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
+const tube = await newPage();
+await stub(tube, [
+  ["https://www.youtube.com/watch?v=one", video("SomeChannel", "Some Channel")],
+  ["https://www.youtube.com/watch?v=two", video("OtherOne", "Other One")],
+]);
+await tube.goto("https://www.youtube.com/watch?v=one", { waitUntil: "load" });
+await tube.bringToFront();
+await until(
+  "time on a video goes to its channel",
+  async () => (await whoSpent("youtube.com/@somechannel")) >= 1,
+  8000,
+);
+const streamerAtSwitch = await whoSpent("twitch.tv/somestreamer");
+check("and not to the stream behind it", streamerAtSwitch < 30);
+check(
+  "under the name its page shows",
+  (await ext.timeNames())["youtube.com/@somechannel"] === "Some Channel",
+);
+await tube.goto("https://www.youtube.com/watch?v=two", { waitUntil: "load" });
+await tube.bringToFront();
+await until(
+  "the next video's channel takes over",
+  async () => (await whoSpent("youtube.com/@otherone")) >= 1,
+  8000,
+);
+const firstAtSwitch = await whoSpent("youtube.com/@somechannel");
+await sleep(1200);
+check(
+  "and the last one's stops",
+  (await whoSpent("youtube.com/@somechannel")) - firstAtSwitch < 0.5,
+);
+await ext.timeForgetPages();
+const afterRestart = await whoSpent("youtube.com/@otherone");
+await sleep(1200);
+check(
+  "a restarted background asks the page again",
+  (await whoSpent("youtube.com/@otherone")) - afterRestart >= 0.9,
+);
+check(
+  "the site's own time still counts as before",
+  (await ext.timeDays()).some((day) => Object.keys(day.hosts["youtube.com"] ?? {}).length),
+);
+
+// Posts on X: each counts once it's been on screen for a second, under who posted it.
+const post = (handle, id, name) =>
+  `<article data-testid="tweet" style="height:120px"><div data-testid="User-Name"><a href="/${handle}">${name}</a> <a href="/${handle}">@${handle}</a> <a href="/${handle}/status/${id}"><time>1h</time></a></div></article>`;
+const timeline = `<!doctype html><title>Home</title>${post("alice", 1, "Alice A")}${post("Alice", 2, "Alice A")}${post("bob", 3, "Bob")}<div style="height:4000px"></div>${post("carol", 4, "Carol")}`;
+const feed = await newPage();
+await stub(feed, [["https://x.com/", timeline]]);
+await feed.goto("https://x.com/home", { waitUntil: "load" });
+await feed.bringToFront();
+await until(
+  "posts on screen are counted by who posted them",
+  async () => (await seenOf("x.com/@alice")) === 2,
+  25_000,
+);
+check("each account separately", (await seenOf("x.com/@bob")) === 1);
+check("a post never on screen isn't", (await seenOf("x.com/@carol")) === 0);
+check("with the name it was shown under", (await ext.timeNames())["x.com/@alice"] === "Alice A");
+await feed.evaluate(() => scrollTo(0, 10_000));
+await until(
+  "scrolling further counts what comes into view",
+  async () => (await seenOf("x.com/@carol")) === 1,
+  25_000,
+);
+await feed.evaluate(() => scrollTo(0, 0));
+await sleep(17_000);
+check("and what's seen again isn't counted twice", (await seenOf("x.com/@alice")) === 2);
+await ext.set({ "unhooked.time.ignored": ["x.com"] });
+await feed.goto("https://x.com/home", { waitUntil: "load" });
+await sleep(17_000);
+check("a site left out counts no posts", (await seenOf("x.com/@alice")) === 2);
+await ext.set({ "unhooked.time.ignored": [] });
+
+// Channels and posts switched off: the sites still count, whose they were doesn't.
+await ext.set({ "unhooked.time.who": false });
+await feed.goto("https://x.com/home", { waitUntil: "load" });
+await feed.bringToFront();
+await sleep(17_000);
+check("with channels off, no posts are counted", (await seenOf("x.com/@alice")) === 2);
+const channelBefore = await whoSpent("youtube.com/@otherone");
+const siteBefore = await spentOn("youtube.com");
+await tube.bringToFront();
+await sleep(2500);
+await ext.timeDays();
+check("nor time on a channel", (await whoSpent("youtube.com/@otherone")) === channelBefore);
+check("while the site's time still counts", (await spentOn("youtube.com")) > siteBefore);
+await ext.set({ "unhooked.time.who": true });
+for (const tab of [streams, tube, feed]) await tab.close();
+
 // A page reading everything mustn't be handed a year of browsing.
 const keys = await other.evaluate(() => Object.keys(localStorage));
 check("nothing is left in the page", keys.length === 0);
@@ -195,10 +310,14 @@ const session = (host, daysAgo, seconds) => {
 const withSessions = (entry, sessions) => ({ ...entry, sessions });
 await ext.timeSeed([
   record(13, {}),
-  withSessions(record(0, { "x.com": hours(8, 10, 1800), "example.org": hours(9, 10, 900) }), [
-    session("x.com", 0, 3600),
-    session("example.org", 0.2, 900),
-  ]),
+  {
+    ...withSessions(record(0, { "x.com": hours(8, 10, 1800), "example.org": hours(9, 10, 900) }), [
+      session("x.com", 0, 3600),
+      session("example.org", 0.2, 900),
+    ]),
+    who: { "x.com/@alice": 1200, "youtube.com/@somechannel": 600, "twitch.tv/xqc": 2400 },
+    seen: { "x.com/@alice": 9, "x.com/@bob": 1 },
+  },
   withSessions(record(1, { "x.com": hours(20, 22, 3600), "youtube.com": hours(21, 22, 1800) }), [
     session("x.com", 1, 300),
     session("x.com", 1.2, 45),
@@ -213,6 +332,11 @@ const url = `chrome-extension://${new URL(worker.url()).host}/ui/time/index.html
 const app = await newPage({ width: 1280, height: 900 });
 const errors = [];
 app.on("pageerror", (error) => errors.push(error.message));
+// Everything it shows is the extension's own: not a single request leaves the browser.
+const outside = [];
+app.on("request", (request) => {
+  if (!/^(chrome-extension|data|blob):/.test(request.url())) outside.push(request.url());
+});
 await app.goto(url, { waitUntil: "load" });
 await app.bringToFront();
 
@@ -242,6 +366,42 @@ check(
   (await app.$eval('#sites li[data-host="example.org"] .site-icon', (el) => el.textContent)) ===
     "E",
 );
+await ext.timeSetNames({ "youtube.com/@somechannel": "Some Channel", "twitch.tv/xqc": "xQc" });
+await app.reload({ waitUntil: "load" });
+await until("the total is back after a reload", async () => (await text("#hero")) === "4h 15m");
+const whoRows = (list) =>
+  app.$$eval(`#${list} li`, (items) =>
+    items.map((li) =>
+      [
+        li.querySelector(".site-name").textContent,
+        li.querySelector(".who-handle")?.textContent ?? "",
+        li.querySelector(".site-time").textContent,
+      ].join("|"),
+    ),
+  );
+check(
+  "channels and accounts are ranked by time, named as their pages show them",
+  (await whoRows("who")).join() ===
+    "xQc||40m · 57%,@alice||20m · 29%,Some Channel|@somechannel|10m · 14%",
+  (await whoRows("who")).join(),
+);
+check(
+  "accounts are ranked by posts seen",
+  (await whoRows("seen")).join() === "@alice||9 posts,@bob||1 post",
+  (await whoRows("seen")).join(),
+);
+await app.click('#sites li[data-host="example.org"] button');
+await until("picking a site narrows them to it", async () => (await whoRows("who")).length === 0);
+check(
+  "and leaves out posts where a site counts none",
+  await app.$eval("#seenSection", (el) => el.hidden),
+);
+await app.click('#sites li[data-host="x.com"] button');
+await until("another site shows its own", async () =>
+  (await whoRows("who")).join().startsWith("@alice"),
+);
+check("posts show again for X", !(await app.$eval("#seenSection", (el) => el.hidden)));
+await app.click("#clearSite");
 await ext.timeSetIcon("x.com", dot);
 await until("and its icon once there is one", () =>
   app.$eval('#sites li[data-host="x.com"] .site-icon img', (el) => el.src.startsWith("data:")),
@@ -537,7 +697,26 @@ check(
   "no sideways scrolling on a phone-sized window",
   await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
 );
+await app.setViewport({ width: 1280, height: 900 });
+const whoSwitch = () => app.$eval("#whoSwitch", (el) => [el.checked, el.disabled].join());
+await ext.set({ "unhooked.time.enabled": false, "unhooked.time.who": false });
+await until(
+  "channels can't be counted while time isn't",
+  async () => (await whoSwitch()) === "false,true",
+);
+await ext.set({ "unhooked.time.enabled": true });
+await until(
+  "with time on, channels stay off until chosen",
+  async () => (await whoSwitch()) === "false,false",
+);
+await app.$eval("#whoSwitch", (el) => el.click());
+await until(
+  "and can be turned on",
+  async () => (await ext.get("unhooked.time.who"))["unhooked.time.who"] === true,
+);
+await ext.set({ "unhooked.time.enabled": false });
 check("no errors on the page", errors.length === 0, errors.join("; "));
+check("nothing on the page reached the network", outside.length === 0, outside.join(", "));
 
 await close();
 finish();

@@ -1,6 +1,8 @@
 /** YouTube: hide controls (controls.css, gated on <html> classes) in every frame, including embeds. */
 import { runPageController } from "../../shared/page-runtime.ts";
 import { youTubeOptions } from "../../shared/preferences.ts";
+import { countsWho } from "../../shared/settings.ts";
+import { linkPath, reportOwner, textOf, type Owner } from "../../time/page.ts";
 import { setFillOptions, startFill, stopFill, tabFills } from "./fill.ts";
 import { applyOptionClasses, type YouTubeOptions } from "./options.ts";
 
@@ -53,10 +55,33 @@ function tellPlayerIfLayoutChanged(): void {
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
+/** The channel of the video in front: the watch page's owner, or the Short on screen. */
+function channelOnPage(): Owner | null {
+  if (location.pathname.startsWith("/shorts/")) {
+    // Only the Short on screen has its channel bar drawn, but one scrolled past can linger.
+    const links = [...document.querySelectorAll("yt-reel-channel-bar-view-model a[href]")];
+    const onScreen = links.find((link) => {
+      const box = link.getBoundingClientRect();
+      return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+    });
+    const link = onScreen ?? links[0];
+    return link ? { path: linkPath(link) } : null;
+  }
+  const name = document.querySelector("ytd-watch-metadata ytd-channel-name a[href]");
+  const owner = document.querySelector(
+    "ytd-watch-metadata ytd-video-owner-renderer > a[href], ytm-slim-owner-renderer a[href]",
+  );
+  const link = owner ?? name;
+  return link ? { path: linkPath(link), name: textOf(name) } : null;
+}
+
+const owner = isTopFrame ? reportOwner(channelOnPage) : null;
+
 runPageController({
   documentEvents: ["yt-navigate-finish"],
   render(raw, html) {
     options = youTubeOptions(raw);
+    owner?.update(countsWho(raw));
     const fills = options.fillTheater || (isTopFrame && tabFills());
     applyOptionClasses(
       html,

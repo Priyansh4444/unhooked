@@ -11,6 +11,7 @@ import {
   siteKey,
   type Session,
 } from "./tracker.ts";
+import { whoSite } from "./who.ts";
 
 export type Range = "today" | "7" | "30" | "90" | "all";
 
@@ -41,6 +42,15 @@ export interface SiteRow {
   share: number;
   /** A site Unhooked has feed controls for. */
   feed: boolean;
+}
+
+/** A channel or account: seconds spent on it, or posts of its seen. */
+export interface WhoRow {
+  key: string;
+  site: string;
+  value: number;
+  /** Of everything in its list. */
+  share: number;
 }
 
 export interface Bucket {
@@ -90,6 +100,10 @@ export interface View {
   bySite: Record<string, SiteSessions>;
   /** The first day sessions were counted, when this period reaches further back. */
   sessionsSince: string | null;
+  /** Channels and accounts by time, most first. */
+  who: WhoRow[];
+  /** Accounts by posts seen, most first. */
+  seen: WhoRow[];
 }
 
 /** A stretch this long on one thing, without leaving for more than a minute, counts as long. */
@@ -356,6 +370,21 @@ export function computeView(
       ? (firstCounted ?? today)
       : null;
 
+  const ranked = (pick: (record: DayRecord) => Record<string, number> | undefined): WhoRow[] => {
+    const sums = new Map<string, number>();
+    for (const date of window) {
+      const record = byDate.get(date);
+      for (const [key, value] of Object.entries((record && pick(record)) ?? {})) {
+        if (site && whoSite(key) !== site) continue;
+        sums.set(key, (sums.get(key) ?? 0) + value);
+      }
+    }
+    const all = [...sums.values()].reduce((a, b) => a + b, 0);
+    return [...sums.entries()]
+      .filter(([, value]) => value >= 1)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, value]) => ({ key, site: whoSite(key), value, share: all ? value / all : 0 }));
+  };
   const activeDays = window.filter((date) => secondsIn(byDate.get(date), site) > 0).length;
   const peakSeconds = Math.max(...hourTotals);
   const busiest = points.reduce<Point | null>(
@@ -379,6 +408,8 @@ export function computeView(
     sessions,
     bySite,
     sessionsSince,
+    who: ranked((record) => record.who),
+    seen: ranked((record) => record.seen),
   };
 }
 

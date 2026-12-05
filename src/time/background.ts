@@ -4,10 +4,34 @@
  * IndexedDB, so the browser stopping the background between events loses nothing.
  */
 import { ext } from "../shared/ext-api.ts";
-import { STORAGE_KEYS } from "../shared/settings.ts";
-import { commit, getIcons, getTracker, pruneOld, setIcon, setTracker } from "./store.ts";
-import { TIME_FLUSH } from "./protocol.ts";
-import { IDLE_SECONDS, advance, hostToCount, type FrontTab } from "./tracker.ts";
+import { STORAGE_KEYS, countsWho } from "../shared/settings.ts";
+import {
+  commit,
+  commitSeen,
+  getIcons,
+  getTracker,
+  pruneOld,
+  setIcon,
+  setNames,
+  setTracker,
+} from "./store.ts";
+import {
+  TIME_ASK,
+  TIME_FLUSH,
+  TIME_PAGE,
+  TIME_SEEN,
+  type PageWho,
+  type SeenReport,
+} from "./protocol.ts";
+import {
+  IDLE_SECONDS,
+  advance,
+  dateKey,
+  hostToCount,
+  siteOfUrl,
+  type FrontTab,
+} from "./tracker.ts";
+import { pageKnowsWho, samePage, whoFromUrl, whoKeyFromPath } from "./who.ts";
 
 const HEARTBEAT = "unhooked-time";
 
@@ -23,10 +47,15 @@ const ICON_MOST_BYTES = 24_000;
 /** Sites whose icon has been looked at since the background last started. */
 const iconChecked = new Set<string>();
 
-/** The tab's icon as data: Chromium's cache for its own, or what the browser reports otherwise. */
+/**
+ * The tab's icon as data, so showing it never touches the network: the tab's own when it's data
+ * already, or Chromium's cache. An icon only reachable at an address isn't kept, because showing
+ * it would ask that site for it (cookies and all) each time the time page opens.
+ */
 async function iconOf(tabUrl: string, favIconUrl: string): Promise<string | null> {
-  if (favIconUrl.startsWith("data:")) return favIconUrl;
-  if (!ext.runtime.getManifest().permissions?.includes("favicon")) return favIconUrl;
+  if (favIconUrl.startsWith("data:image/"))
+    return favIconUrl.length <= ICON_MOST_BYTES * 2 ? favIconUrl : null;
+  if (!ext.runtime.getManifest().permissions?.includes("favicon")) return null;
   const url = new URL(ext.runtime.getURL("_favicon/"));
   url.searchParams.set("pageUrl", tabUrl);
   url.searchParams.set("size", "32");
@@ -47,11 +76,66 @@ async function rememberIcon(host: string, tab: FrontTab, now: number): Promise<v
   if (src) await setIcon(host, src, now);
 }
 
+// ---- whose page it is ------------------------------------------------------------------------
+
+/** What each tab's page last said about whose it is. Lost when the background stops; asked again. */
+const pages = new Map<number, PageWho>();
+const ASK_TIMEOUT_MS = 400;
+
+/** For tests: what a stopped and restarted background would have. */
+export const forgetPageReports = (): void => pages.clear();
+
+/** A page's report as an account key, checked against the page it came from. */
+function keyOf(report: PageWho | undefined, url: string | undefined): string | null {
+  if (!report?.path || !samePage(report.url, url)) return null;
+  return whoKeyFromPath(report.url, report.path);
+}
+
+async function askPage(tabId: number): Promise<PageWho | undefined> {
+  const reply = ext.tabs.sendMessage(tabId, { action: TIME_ASK }) as Promise<PageWho | undefined>;
+  const late = new Promise<undefined>((resolve) => setTimeout(resolve, ASK_TIMEOUT_MS));
+  return Promise.race([reply.catch(() => undefined), late]);
+}
+
+/** The channel or account in front: from the address, or from the page when only it knows. */
+async function whoInFront(tab: FrontTab): Promise<string | null> {
+  const fromUrl = whoFromUrl(tab.url);
+  if (fromUrl || !pageKnowsWho(tab.url) || tab.id === undefined) return fromUrl;
+  let report = pages.get(tab.id);
+  if (!samePage(report?.url, tab.url)) {
+    report = await askPage(tab.id);
+    if (report && samePage(report.url, tab.url)) pages.set(tab.id, report);
+  }
+  return keyOf(report, tab.url);
+}
+
+const MOST_PER_REPORT = 500;
+
+/** Posts a page saw, by account. Only for a page that's counted, under its own site's accounts. */
+async function takeSeen(report: SeenReport, tab: chrome.tabs.Tab): Promise<void> {
+  if (tab.incognito || !tab.url) return;
+  const { who, ignored } = await settings();
+  const host = siteOfUrl(tab.url);
+  if (!who || !host || ignored.includes(host)) return;
+  const seen: Record<string, number> = {};
+  const names: Record<string, string> = {};
+  for (const [path, count] of Object.entries(report.seen ?? {})) {
+    const key = whoKeyFromPath(tab.url, path);
+    if (!key || !Number.isFinite(count) || count <= 0) continue;
+    seen[key] = (seen[key] ?? 0) + Math.min(Math.round(count), MOST_PER_REPORT);
+    const name = report.names?.[path];
+    if (typeof name === "string") names[key] = name;
+  }
+  await commitSeen(dateKey(Date.now()), seen);
+  await setNames(names);
+}
+
 export async function frontTab(): Promise<FrontTab | null> {
   const window = await ext.windows.getLastFocused({ populate: true }).catch(() => null);
   const tab = window?.tabs?.find((candidate) => candidate.active);
   if (!window || !tab) return null;
   return {
+    id: tab.id,
     url: tab.url,
     favIconUrl: tab.favIconUrl,
     focused: Boolean(window.focused),
@@ -62,11 +146,16 @@ export async function frontTab(): Promise<FrontTab | null> {
   };
 }
 
-async function settings(): Promise<{ enabled: boolean; ignored: string[] }> {
-  const raw = await ext.storage.local.get([STORAGE_KEYS.TIME_TRACKING, STORAGE_KEYS.TIME_IGNORED]);
+async function settings(): Promise<{ enabled: boolean; who: boolean; ignored: string[] }> {
+  const raw = await ext.storage.local.get([
+    STORAGE_KEYS.TIME_TRACKING,
+    STORAGE_KEYS.TIME_WHO,
+    STORAGE_KEYS.TIME_IGNORED,
+  ]);
   const ignored = raw[STORAGE_KEYS.TIME_IGNORED];
   return {
     enabled: raw[STORAGE_KEYS.TIME_TRACKING] !== false,
+    who: countsWho(raw),
     ignored: Array.isArray(ignored) ? (ignored as string[]) : [],
   };
 }
@@ -82,7 +171,7 @@ async function setHeartbeat(on: boolean): Promise<void> {
 export const step = (readFront: () => Promise<FrontTab | null> = frontTab): Promise<void> =>
   inTurn(async () => {
     const now = Date.now();
-    const { enabled, ignored } = await settings();
+    const { enabled, who: countWho, ignored } = await settings();
     const tab = await readFront();
     const host = hostToCount(tab, enabled, ignored);
     const state = await getTracker();
@@ -90,7 +179,9 @@ export const step = (readFront: () => Promise<FrontTab | null> = frontTab): Prom
     const open = Object.fromEntries(
       Object.entries(state.open).filter(([name]) => !ignored.includes(name)),
     );
-    const next = advance({ ...state, open }, now, host, tab?.idle === "idle" && !tab.audible);
+    const who = host && tab && countWho ? await whoInFront(tab).catch(() => null) : null;
+    const wentIdle = tab?.idle === "idle" && !tab.audible;
+    const next = advance({ ...state, open }, now, host, wentIdle, who);
     await commit(next.slices, next.closed);
     await setTracker(next.state);
     await setHeartbeat(Boolean(next.state.watch) || Object.keys(next.state.open).length > 0);
@@ -101,7 +192,10 @@ export const step = (readFront: () => Promise<FrontTab | null> = frontTab): Prom
 export function initTimeTracker(): void {
   const onEvent = () => void step().catch(() => {});
   ext.tabs.onActivated.addListener(onEvent);
-  ext.tabs.onRemoved.addListener(onEvent);
+  ext.tabs.onRemoved.addListener((tabId) => {
+    pages.delete(tabId);
+    onEvent();
+  });
   ext.tabs.onUpdated.addListener((_id, change) => {
     if (change.url !== undefined || change.audible !== undefined) onEvent();
   });
@@ -110,7 +204,12 @@ export function initTimeTracker(): void {
   ext.idle?.onStateChanged.addListener(onEvent);
   ext.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes[STORAGE_KEYS.TIME_TRACKING] || changes[STORAGE_KEYS.TIME_IGNORED]) onEvent();
+    if (
+      changes[STORAGE_KEYS.TIME_TRACKING] ||
+      changes[STORAGE_KEYS.TIME_WHO] ||
+      changes[STORAGE_KEYS.TIME_IGNORED]
+    )
+      onEvent();
   });
   ext.alarms?.onAlarm.addListener((alarm) => {
     if (alarm.name === HEARTBEAT) onEvent();
@@ -122,7 +221,28 @@ export function initTimeTracker(): void {
   ext.runtime.onStartup.addListener(start);
   ext.runtime.onInstalled.addListener(start);
   // A page showing the numbers asks for the latest before it reads them.
-  ext.runtime.onMessage.addListener((message: { action?: string }, _sender, sendResponse) => {
+  ext.runtime.onMessage.addListener((message: { action?: string }, sender, sendResponse) => {
+    const tab = sender.tab;
+    // A page saying whose it is: a new video, or its channel drawn late.
+    if (message?.action === TIME_PAGE && tab?.id !== undefined) {
+      const report = message as PageWho & { action: string };
+      pages.set(tab.id, { url: report.url, path: report.path, name: report.name });
+      const key = keyOf(report, report.url);
+      // Nothing from a private window is kept, not even a name, nor from a site left out.
+      if (key && report.name && !tab.incognito)
+        void settings()
+          .then(({ who, ignored }) => {
+            const host = siteOfUrl(report.url);
+            if (who && host && !ignored.includes(host)) return setNames({ [key]: report.name! });
+          })
+          .catch(() => {});
+      if (tab.active) onEvent();
+      return false;
+    }
+    if (message?.action === TIME_SEEN && tab) {
+      void inTurn(() => takeSeen(message as SeenReport & { action: string }, tab)).catch(() => {});
+      return false;
+    }
     if (message?.action !== TIME_FLUSH) return false;
     step().then(
       () => sendResponse(true),

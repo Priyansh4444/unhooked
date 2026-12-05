@@ -25,32 +25,37 @@ export interface SiteSettings {
 /** Keys that are about the whole site rather than one control. */
 const SITE_KEYS = ["enabled", "redirect", "redirectTo"];
 
+const keyOf = (siteId: string, featureId: string): string => `unhooked.site.${siteId}.${featureId}`;
+
+/** A preference's storage key, checked: writing one nothing reads would be lost silently. */
 export function preferenceKey(siteId: string, featureId: string): string {
   const site = controlSiteById(siteId);
   if (!site || (!SITE_KEYS.includes(featureId) && !site.features.some((f) => f.id === featureId)))
     throw new Error(`Unknown preference ${siteId}.${featureId}`);
-  return `unhooked.site.${siteId}.${featureId}`;
+  return keyOf(siteId, featureId);
 }
 
 const bool = (value: unknown, fallback: boolean): boolean =>
   typeof value === "boolean" ? value : fallback;
 
 /** Missing YouTube keys fall back to the legacy `unhookedOptions` object; explicit values win. */
+// Runs on every change a page makes to <html>, so it reads keys without checking them again: they
+// come from the site's own list.
 export function resolveSettings(raw: RawStorage, site: ControlSite): SiteSettings {
   const legacy = mergeLegacyOptions(raw[STORAGE_KEYS.LEGACY_YOUTUBE_OPTIONS]);
   const features: Record<string, boolean> = {};
   for (const f of site.features) {
     features[f.id] = bool(
-      raw[preferenceKey(site.id, f.id)],
+      raw[keyOf(site.id, f.id)],
       site.id === "youtube" ? legacy[f.id as keyof YouTubeOptions] : false,
     );
   }
-  const redirectTo = raw[preferenceKey(site.id, "redirectTo")];
+  const redirectTo = raw[keyOf(site.id, "redirectTo")];
   return {
     paused: isPaused(raw),
-    enabled: bool(raw[preferenceKey(site.id, "enabled")], true),
+    enabled: bool(raw[keyOf(site.id, "enabled")], true),
     features,
-    redirect: bool(raw[preferenceKey(site.id, "redirect")], false),
+    redirect: bool(raw[keyOf(site.id, "redirect")], false),
     redirectTo:
       typeof redirectTo === "string" && isSitePath(redirectTo)
         ? redirectTo

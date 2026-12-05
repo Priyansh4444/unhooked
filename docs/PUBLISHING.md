@@ -23,13 +23,13 @@ The listing should present Unhooked as an independent Unhook-style extension, ke
 
 ## Store submission
 
-Use the Chrome Web Store, Microsoft Edge Add-ons, or addons.mozilla.org dashboards (Brave installs from the Chrome listing). Prepare a description, screenshots, a support URL and a public privacy policy; this repository does not publish automatically.
+Use the Chrome Web Store, Microsoft Edge Add-ons, or addons.mozilla.org dashboards (Brave installs from the Chrome listing). Prepare a description, screenshots and a support URL; the privacy policy is [PRIVACY.md](../PRIVACY.md), linked from GitHub. This repository does not publish automatically.
 
 Permission justifications must match the manifest:
 
 - `storage`: settings and the Twitch link log, stored locally.
 - `tabs`: opening the popup on the current site, and the time tracker knowing which site is in front.
-- `alarms`, `idle`: the time tracker counting while a site is in use, and stopping when the user steps away. What it records stays in the browser and is listed in the README's privacy section; store listings must disclose it.
+- `alarms`, `idle`: the time tracker counting while a site is in use, and stopping when the user steps away. What it records, including time per channel or account on the social sites and posts seen per account on X (both off until the user turns them on), stays in the browser and is listed in the README's privacy section; store listings must disclose it.
 - `activeTab`: film mode's screenshots, of a tab where the user started it.
 - `scripting`: starting the wand, film mode and hover previews when the user asks.
 - `favicon` (Chromium): icons beside sites on the time page, from the browser's own cache.

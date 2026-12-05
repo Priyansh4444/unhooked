@@ -85,6 +85,8 @@ Open it from **Your time** in the popup. Pick a period, or click a site to see j
 ![Your time: the total, a smooth line of time per day, sessions, where it went and when. Sample data.](docs/screenshots/time.gif)
 
 - **What counts:** the site in front while you're using it, or while it's playing sound. Not private windows, not while another app has the focus, and not once you've stepped away: after three minutes with no input and nothing playing, those three minutes are taken back. Time the computer slept through never counts.
+- **Channels and accounts:** on the social sites, time also goes to whose page it is: the YouTube channel of the video or Short you're watching, the Twitch streamer (live or a past broadcast), the subreddit, or the profile or post you have open on X, TikTok, Instagram, Threads or LinkedIn. They're ranked under **Channels and accounts**, and narrow to one site when you pick it.
+- **Posts you saw:** on X, a post that stays at least half on your screen for a second counts once for whoever posted it, so you can see whose posts fill your timeline.
 - **Sessions:** one unbroken stretch, on a site or online overall. Stepping away for under a minute doesn't end one, and under five seconds is only passing through. You get the count, average, median, longest and shortest, and each site's longest stretch, with its icon.
 - **Long stretches:** time spent ten minutes or more at a time.
 - **Recap:** your year in a few screens, from the button at the top: the total, where it went, your biggest month and day, and your longest stretch, ending in a card to share. History is kept for 400 days, so an older year says when its numbers start.
@@ -146,7 +148,7 @@ The numbers, and how to reproduce them, are in [docs/PERFORMANCE.md](docs/PERFOR
 
 ## Privacy and permissions
 
-There is no account, server or analytics. Your settings and history stay in your browser.
+There is no account, server or analytics. Your settings and history stay in your browser. The full policy is in [PRIVACY.md](PRIVACY.md).
 
 Network use comes from one feature: **Twitch link pills** look up links that appear in chat, while pills are on (oEmbed endpoints on youtube.com, reddit.com, vimeo.com, open.spotify.com and publish.x.com, X's embed service on cdn.syndication.twimg.com, the GitHub API, and pages on x.com, github.com, imgur.com and lakebed.app; pictures load from i.ytimg.com and pbs.twimg.com, and each link's site icon from icons.duckduckgo.com, which gets the domain and nothing else, and playing a preview loads youtube-nocookie.com's player or a video from video.twimg.com). Nothing is sent to us. Turn pills off to stop them.
 
@@ -162,7 +164,9 @@ Network use comes from one feature: **Twitch link pills** look up links that app
 | **Only if you ask:** one site | The wand on a site that isn't listed |
 | **Only if you ask:** all sites | Film mode's pictures, the first time you need one that way, or previews of any link in Twitch chat. Previews read a link's page when you point at it, without your accounts, and never on your own network. |
 
-**Your time** records which sites you spent time on, by the hour, and each site's icon. It never records the pages or addresses within a site. It leaves your computer only if you share a card yourself.
+**Your time** records which sites you spent time on, by the hour, and each site's icon, kept as a picture so showing it never asks the site for it. Only if you turn on **Count channels and posts** (its own switch on the time page, off until you do), it also records time per channel or account on the social sites (its handle, and the name its page shows) and, on X, how many posts from each account were on your screen, by the day. It never records videos, posts or other addresses within a site, and nothing from private windows or from sites you leave out. It all stays in your browser's own storage, is never uploaded, and isn't part of Move settings; the share card and recap don't include channels or accounts. **Forget and stop counting** on a site removes its channels and accounts too, and **Erase everything** removes all of it.
+
+The extension's own pages (the popup, **Your time** and the rest) can't reach the network at all: each sets a content security policy that only allows the extension's own files, and the tests check it.
 
 ## Development
 

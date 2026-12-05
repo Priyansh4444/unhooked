@@ -11,6 +11,7 @@ import { DEFAULTS, STORAGE_KEYS } from "../../shared/settings.ts";
 import { bindHovercard, setHoverDelay, unbindHovercard } from "./chat/hovercard.ts";
 import { observeChat, type ChatObserver } from "./chat/observer.ts";
 import { isLikelyTwitchChatPage, waitForChatRoot } from "./chat/root.ts";
+import { linkPath, reportOwner, textOf } from "../../time/page.ts";
 
 const settings: { pills: boolean; log: boolean; paused: boolean } = {
   pills: DEFAULTS.TWITCH_LINK_PILLS,
@@ -58,6 +59,16 @@ function attach(root: Element): void {
   }, CHAT_CHECK_MS);
 }
 
+// Whose stream or past broadcast this is, for the time page: the channel's name links to it.
+const owner = reportOwner(() => {
+  const title = document.querySelector("h1.tw-title");
+  const link = title?.closest("a[href]");
+  return link ? { path: linkPath(link), name: textOf(title) } : null;
+});
+/** The two time switches, as last read: both must be on to say whose stream this is. */
+const time = { tracking: true, who: false };
+const counting = (): boolean => time.tracking && time.who;
+
 /** (Re)find the chat and attach to it. Safe to call whenever the page or settings change. */
 function start(): void {
   waiting?.abort();
@@ -70,6 +81,10 @@ function onSettingsChanged(changes: Record<string, { newValue?: unknown }>): voi
     key in changes ? changes[key]?.newValue !== false : fallback;
   settings.pills = flag(STORAGE_KEYS.TWITCH_LINK_PILLS, settings.pills);
   settings.log = flag(STORAGE_KEYS.TWITCH_URL_LOG_ENABLED, settings.log);
+  time.tracking = flag(STORAGE_KEYS.TIME_TRACKING, time.tracking);
+  if (STORAGE_KEYS.TIME_WHO in changes)
+    time.who = changes[STORAGE_KEYS.TIME_WHO]?.newValue === true;
+  owner.update(counting());
   if (STORAGE_KEYS.PAUSED in changes)
     settings.paused = changes[STORAGE_KEYS.PAUSED]?.newValue === true;
 
@@ -94,6 +109,7 @@ function onSettingsChanged(changes: Record<string, { newValue?: unknown }>): voi
  */
 function watchNavigation(): void {
   const restart = () => {
+    owner.update(counting());
     detach();
     start();
   };
@@ -117,7 +133,12 @@ async function init(): Promise<void> {
     STORAGE_KEYS.TWITCH_HOVER_DELAY_MS,
     STORAGE_KEYS.PAUSED,
     STORAGE_KEYS.LEGACY_YOUTUBE_OPTIONS,
+    STORAGE_KEYS.TIME_TRACKING,
+    STORAGE_KEYS.TIME_WHO,
   ]);
+  time.tracking = stored[STORAGE_KEYS.TIME_TRACKING] !== false;
+  time.who = stored[STORAGE_KEYS.TIME_WHO] === true;
+  owner.update(counting());
   settings.paused = isPaused(stored);
   settings.pills = stored[STORAGE_KEYS.TWITCH_LINK_PILLS] !== false;
   settings.log = stored[STORAGE_KEYS.TWITCH_URL_LOG_ENABLED] !== false;

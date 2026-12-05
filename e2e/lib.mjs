@@ -126,6 +126,11 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
     timeRewind: (ms) => call({ op: "timeRewind", args: ms }),
     timeIcons: () => call({ op: "timeIcons", args: null }),
     timeSetIcon: (host, src) => call({ op: "timeSetIcon", args: { host, src } }),
+    /** What each channel or account is called, as its page showed it. */
+    timeNames: () => call({ op: "timeNames", args: null }),
+    timeSetNames: (names) => call({ op: "timeSetNames", args: names }),
+    /** Drop what pages told the background about whose they are, as a restart would. */
+    timeForgetPages: () => call({ op: "timeForgetPages", args: null }),
     /** Credit the time so far, and read the history and what's being counted together. */
     timeSnapshot: () => call({ op: "timeSnapshot", args: null }),
     /** Read the history and what's being counted, without crediting anything. */

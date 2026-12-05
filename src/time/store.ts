@@ -11,6 +11,7 @@ import {
   type Slice,
   type TrackerState,
 } from "./tracker.ts";
+import { whoSite } from "./who.ts";
 
 /** Seconds per site, per hour of the day. */
 export interface DayRecord {
@@ -18,6 +19,10 @@ export interface DayRecord {
   hosts: Record<string, Record<number, number>>;
   /** Visits that started this day. Only since sessions were added; older days have none. */
   sessions?: Session[];
+  /** Seconds per channel or account (time/who.ts), when the page said whose it was. */
+  who?: Record<string, number>;
+  /** Posts seen per account, on sites that count them. */
+  seen?: Record<string, number>;
 }
 
 const KEEP_DAYS = 400;
@@ -25,6 +30,7 @@ const DAYS = "days";
 const STATE = "state";
 const TRACKER = "tracker";
 const ICONS = "icons";
+const NAMES = "names";
 
 let opened: Promise<IDBDatabase> | null = null;
 
@@ -63,14 +69,31 @@ export async function commit(slices: Slice[], sessions: Session[]): Promise<void
   ]);
   for (const date of dates) {
     const record: DayRecord = (await read(days.get(date))) ?? { date, hosts: {} };
-    for (const { host, hour, seconds } of slices.filter((slice) => slice.date === date)) {
+    for (const { host, hour, seconds, who } of slices.filter((slice) => slice.date === date)) {
       const hours = (record.hosts[host] ??= {});
       hours[hour] = Math.max(0, (hours[hour] ?? 0) + seconds);
+      if (who) {
+        const accounts = (record.who ??= {});
+        accounts[who] = Math.max(0, (accounts[who] ?? 0) + seconds);
+      }
     }
     const started = sessions.filter((session) => dateKey(session.start) === date);
     if (started.length) record.sessions = [...(record.sessions ?? []), ...started];
     days.put(record);
   }
+  await done(tx);
+}
+
+/** Adds posts seen to a day. */
+export async function commitSeen(date: string, seen: Record<string, number>): Promise<void> {
+  const entries = Object.entries(seen).filter(([, count]) => count > 0);
+  if (!entries.length) return;
+  const tx = (await open()).transaction(DAYS, "readwrite");
+  const days = tx.objectStore(DAYS);
+  const record: DayRecord = (await read(days.get(date))) ?? { date, hosts: {} };
+  const counts = (record.seen ??= {});
+  for (const [key, count] of entries) counts[key] = (counts[key] ?? 0) + count;
+  days.put(record);
   await done(tx);
 }
 
@@ -89,26 +112,38 @@ export async function eraseAll(): Promise<void> {
   const tx = (await open()).transaction([DAYS, STATE], "readwrite");
   tx.objectStore(DAYS).clear();
   tx.objectStore(STATE).put(EMPTY_STATE, TRACKER);
+  tx.objectStore(STATE).delete(NAMES);
   await done(tx);
 }
 
 /** Removes one site's history. What was removed comes back, so it can be put back. */
 export async function forgetHost(host: string): Promise<DayRecord[]> {
   const same = (name: string) => siteKey(name) === host;
+  const ours = (key: string) => whoSite(key) === host;
+  const part = (counts: Record<string, number> | undefined, keep: boolean) =>
+    Object.fromEntries(Object.entries(counts ?? {}).filter(([key]) => ours(key) !== keep));
   const records = await allDays();
   const touched = records.filter(
-    (record) => Object.keys(record.hosts).some(same) || record.sessions?.some((s) => same(s.host)),
+    (record) =>
+      Object.keys(record.hosts).some(same) ||
+      record.sessions?.some((s) => same(s.host)) ||
+      Object.keys(record.who ?? {}).some(ours) ||
+      Object.keys(record.seen ?? {}).some(ours),
   );
   const removed = touched.map((record) => ({
     date: record.date,
     hosts: Object.fromEntries(Object.entries(record.hosts).filter(([name]) => same(name))),
     sessions: record.sessions?.filter((session) => same(session.host)) ?? [],
+    who: part(record.who, false),
+    seen: part(record.seen, false),
   }));
   await putDays(
     touched.map((record) => ({
       date: record.date,
       hosts: Object.fromEntries(Object.entries(record.hosts).filter(([name]) => !same(name))),
       sessions: record.sessions?.filter((session) => !same(session.host)) ?? [],
+      who: part(record.who, true),
+      seen: part(record.seen, true),
     })),
   );
   return removed;
@@ -123,6 +158,8 @@ export async function restoreHost(removed: DayRecord[]): Promise<void> {
         date: part.date,
         hosts: { ...record?.hosts, ...part.hosts },
         sessions: [...(record?.sessions ?? []), ...(part.sessions ?? [])],
+        who: { ...record?.who, ...part.who },
+        seen: { ...record?.seen, ...part.seen },
       };
     }),
   );
@@ -162,5 +199,30 @@ export async function setIcon(host: string, src: string, at: number): Promise<vo
   const icons = ((await read(store.get(ICONS))) ?? {}) as SiteIcons;
   icons[host] = { src, at };
   store.put(icons, ICONS);
+  await done(tx);
+}
+
+/** What each channel or account is called, as its page last showed it. Kept only on this computer. */
+export type WhoNames = Record<string, string>;
+
+export async function getNames(): Promise<WhoNames> {
+  const db = await open();
+  return ((await read(db.transaction(STATE).objectStore(STATE).get(NAMES))) ?? {}) as WhoNames;
+}
+
+export async function setNames(names: WhoNames): Promise<void> {
+  const entries = Object.entries(names).filter(([, name]) => name);
+  if (!entries.length) return;
+  const tx = (await open()).transaction(STATE, "readwrite");
+  const store = tx.objectStore(STATE);
+  const known = ((await read(store.get(NAMES))) ?? {}) as WhoNames;
+  let changed = false;
+  for (const [key, name] of entries) {
+    const clean = name.trim().slice(0, 80);
+    if (!clean || known[key] === clean) continue;
+    known[key] = clean;
+    changed = true;
+  }
+  if (changed) store.put(known, NAMES);
   await done(tx);
 }

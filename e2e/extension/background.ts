@@ -3,14 +3,16 @@
 // bridge.ts (a content script on the harness's own page) instead.
 import "../../src/background.ts";
 import { ext } from "../../src/shared/ext-api.ts";
-import { frontTab, step, inTurn } from "../../src/time/background.ts";
+import { forgetPageReports, frontTab, step, inTurn } from "../../src/time/background.ts";
 import {
   allDays,
   eraseAll,
   getIcons,
+  getNames,
   getTracker,
   putDays,
   setIcon,
+  setNames,
   setTracker,
   type DayRecord,
 } from "../../src/time/store.ts";
@@ -77,6 +79,15 @@ async function run({ op, args }: { op: string; args: unknown }): Promise<unknown
       await setIcon(host, src, Date.now());
       return {};
     }
+    case "timeNames":
+      return getNames();
+    case "timeSetNames":
+      await setNames(args as Record<string, string>);
+      return {};
+    case "timeForgetPages":
+      // As if the background had stopped and started again, losing what pages told it.
+      forgetPageReports();
+      return {};
     case "timeRead": {
       // What's stored, without taking a step that would use the real signals.
       const [days, state] = await Promise.all([allDays(), getTracker()]);

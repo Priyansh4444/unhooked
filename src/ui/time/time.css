@@ -442,7 +442,22 @@ main {
 .site-row[aria-pressed="true"] .site-name {
   color: var(--bright);
 }
-#moreSites {
+/* Who: the same rows, with the account's handle after its name. */
+.who-split {
+  margin-top: 8px;
+}
+.who .site-name {
+  flex: 0 1 auto;
+}
+.who-handle {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--stone);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#moreSites,
+.more-who {
   margin-top: 8px;
   color: var(--stone);
   font-size: 12px;
@@ -621,6 +636,14 @@ td:last-child {
   margin-top: 36px;
   padding-top: 18px;
   border-top: 1px solid var(--rule);
+}
+.foot-switches {
+  display: grid;
+  gap: 10px;
+}
+.foot-switch:has(:disabled) {
+  opacity: 0.5;
+  cursor: default;
 }
 .foot-switch {
   display: flex;
