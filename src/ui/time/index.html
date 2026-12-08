@@ -146,9 +146,16 @@
           <ol class="sites who" id="who"></ol>
           <button type="button" class="text-button more-who" id="moreWho" hidden></button>
           <p class="empty" id="whoEmpty" hidden>
-            Nothing yet. With <strong>Count channels and posts</strong> on, below, time on a YouTube
-            channel or video, a Twitch stream, a subreddit or someone's profile is listed here by
-            whose it is.
+            <span data-when="off">
+              Nothing yet. Turn on <strong>Count channels and posts</strong>, below, and time on a
+              YouTube channel or video, a Twitch stream, a subreddit or someone's profile is listed
+              here by whose it is.
+            </span>
+            <span data-when="on" hidden>
+              Nothing yet in this period. Time on a YouTube channel or video, a Twitch stream, a
+              subreddit or someone's profile shows up here as you go. A page that was already open
+              before Unhooked was turned on or updated counts once you reload it.
+            </span>
           </p>
         </section>
 
@@ -157,8 +164,14 @@
           <ol class="sites who" id="seen"></ol>
           <button type="button" class="text-button more-who" id="moreSeen" hidden></button>
           <p class="empty" id="seenEmpty" hidden>
-            Nothing yet. With <strong>Count channels and posts</strong> on, posts on X that stay on
-            your screen for a second are counted here, by who posted them.
+            <span data-when="off">
+              Nothing yet. Turn on <strong>Count channels and posts</strong>, below, and posts on X
+              that stay on your screen for a second are counted here, by who posted them.
+            </span>
+            <span data-when="on" hidden>
+              Nothing yet in this period. Posts on X that stay on your screen for a second are
+              counted here, by who posted them, a few seconds after you see them.
+            </span>
           </p>
         </section>
       </div>

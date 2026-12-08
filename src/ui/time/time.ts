@@ -503,7 +503,12 @@ function renderWhoList(
   const more = $(which === "who" ? "moreWho" : "moreSeen");
   more.hidden = rows.length <= FIRST_ROWS;
   more.textContent = allWho[which] ? "Show fewer" : `Show all ${rows.length}`;
-  $(`${which}Empty`).hidden = rows.length > 0;
+  const empty = $(`${which}Empty`);
+  empty.hidden = rows.length > 0;
+  // Say how to turn it on only while it's off.
+  const on = tracking && countingWho;
+  for (const part of empty.querySelectorAll<HTMLElement>("[data-when]"))
+    part.hidden = part.dataset.when !== (on ? "on" : "off");
 }
 
 function renderWho(): void {

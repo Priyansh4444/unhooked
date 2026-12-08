@@ -709,11 +709,28 @@ await until(
   "with time on, channels stay off until chosen",
   async () => (await whoSwitch()) === "false,false",
 );
+// A site with no channels, so the lists are empty and say why.
+await app.click('#sites li[data-host="example.org"] button');
+const emptySays = () =>
+  app.$eval("#whoEmpty", (el) =>
+    el.hidden
+      ? "hidden"
+      : [...el.querySelectorAll("[data-when]")]
+          .filter((part) => !part.hidden)
+          .map((part) => part.dataset.when)
+          .join(),
+  );
+await until(
+  "an empty list says how to turn channels on",
+  async () => (await emptySays()) === "off",
+);
 await app.$eval("#whoSwitch", (el) => el.click());
 await until(
   "and can be turned on",
   async () => (await ext.get("unhooked.time.who"))["unhooked.time.who"] === true,
 );
+await until("after which it no longer asks for that", async () => (await emptySays()) === "on");
+await app.click("#clearSite");
 await ext.set({ "unhooked.time.enabled": false });
 check("no errors on the page", errors.length === 0, errors.join("; "));
 check("nothing on the page reached the network", outside.length === 0, outside.join(", "));
