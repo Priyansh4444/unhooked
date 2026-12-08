@@ -2,7 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { computeView } from "./stats.ts";
 import type { DayRecord } from "./store.ts";
 import { EMPTY_STATE, advance, dateKey } from "./tracker.ts";
-import { pageKnowsWho, samePage, whoFromUrl, whoHandle, whoKeyFromPath, whoSite } from "./who.ts";
+import {
+  avatarUrl,
+  pageKnowsWho,
+  samePage,
+  whoFromUrl,
+  whoHandle,
+  whoKeyFromPath,
+  whoSite,
+} from "./who.ts";
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) =>
   new Date(y, mo - 1, d, h, mi).getTime();
@@ -197,5 +205,31 @@ describe("the view of who", () => {
     const view = computeView([{ date: today, hosts: { "x.com": { 1: 60 } } }], "7", null, NOW);
     expect(view.who).toEqual([]);
     expect(view.seen).toEqual([]);
+  });
+});
+
+describe("an account's picture", () => {
+  it.each([
+    "https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj",
+    "https://yt3.googleusercontent.com/abc=s160",
+    "https://pbs.twimg.com/profile_images/1/abc_normal.jpg",
+    "https://static-cdn.jtvnw.net/jtv_user_pictures/abc-profile_image-70x70.png",
+  ])("is fetched from the site's own image server: %s", (url) => {
+    expect(avatarUrl(url)).toBe(url);
+  });
+
+  it.each([
+    "http://yt3.ggpht.com/abc",
+    "https://pbs.twimg.com/media/abc.jpg",
+    "https://static-cdn.jtvnw.net/previews-ttv/abc.jpg",
+    "https://evil.example/profile_images/abc.jpg",
+    "https://user:pass@yt3.ggpht.com/abc",
+    "https://yt3.ggpht.com:8443/abc",
+    "data:image/png;base64,AAAA",
+    "not a url",
+    42,
+    undefined,
+  ])("and from nowhere else: %s", (url) => {
+    expect(avatarUrl(url)).toBeNull();
   });
 });

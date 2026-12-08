@@ -129,6 +129,8 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
     /** What each channel or account is called, as its page showed it. */
     timeNames: () => call({ op: "timeNames", args: null }),
     timeSetNames: (names) => call({ op: "timeSetNames", args: names }),
+    timeAvatars: () => call({ op: "timeAvatars", args: null }),
+    timeSetAvatar: (key, src) => call({ op: "timeSetAvatar", args: { key, src } }),
     /** Drop what pages told the background about whose they are, as a restart would. */
     timeForgetPages: () => call({ op: "timeForgetPages", args: null }),
     /** Credit the time so far, and read the history and what's being counted together. */

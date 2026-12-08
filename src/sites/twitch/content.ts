@@ -11,7 +11,7 @@ import { DEFAULTS, STORAGE_KEYS } from "../../shared/settings.ts";
 import { bindHovercard, setHoverDelay, unbindHovercard } from "./chat/hovercard.ts";
 import { observeChat, type ChatObserver } from "./chat/observer.ts";
 import { isLikelyTwitchChatPage, waitForChatRoot } from "./chat/root.ts";
-import { linkPath, reportOwner, textOf } from "../../time/page.ts";
+import { imageOf, linkPath, reportOwner, textOf } from "../../time/page.ts";
 
 const settings: { pills: boolean; log: boolean; paused: boolean } = {
   pills: DEFAULTS.TWITCH_LINK_PILLS,
@@ -59,11 +59,16 @@ function attach(root: Element): void {
   }, CHAT_CHECK_MS);
 }
 
-// Whose stream or past broadcast this is, for the time page: the channel's name links to it.
+// Whose stream or past broadcast this is, for the time page: the channel's name links to it, and
+// so does its picture, the first of the avatars on the page that does (the rest are other channels).
 const owner = reportOwner(() => {
   const title = document.querySelector("h1.tw-title");
-  const link = title?.closest("a[href]");
-  return link ? { path: linkPath(link), name: textOf(title) } : null;
+  const path = linkPath(title?.closest("a[href]"));
+  if (!path) return null;
+  const avatar = [...document.querySelectorAll("a[href] img.tw-image-avatar")].find(
+    (image) => linkPath(image.closest("a[href]"))?.toLowerCase() === path.toLowerCase(),
+  );
+  return { path, name: textOf(title), avatar: imageOf(avatar) };
 });
 /** The two time switches, as last read: both must be on to say whose stream this is. */
 const time = { tracking: true, who: false };

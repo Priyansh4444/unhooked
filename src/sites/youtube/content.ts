@@ -2,7 +2,7 @@
 import { runPageController } from "../../shared/page-runtime.ts";
 import { youTubeOptions } from "../../shared/preferences.ts";
 import { countsWho } from "../../shared/settings.ts";
-import { linkPath, reportOwner, textOf, type Owner } from "../../time/page.ts";
+import { imageOf, linkPath, reportOwner, textOf, type Owner } from "../../time/page.ts";
 import { setFillOptions, startFill, stopFill, tabFills } from "./fill.ts";
 import { applyOptionClasses, type YouTubeOptions } from "./options.ts";
 
@@ -55,24 +55,47 @@ function tellPlayerIfLayoutChanged(): void {
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
-/** The channel of the video in front: the watch page's owner, or the Short on screen. */
+/** A channel's own pages: "/@handle/videos", "/channel/UC…", "/c/name". */
+const CHANNEL_PAGE = /^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/;
+
+/**
+ * Whose page this is, with the name and picture the page shows: the video's channel, the Short on
+ * screen, or the channel whose own page it is.
+ */
 function channelOnPage(): Owner | null {
   if (location.pathname.startsWith("/shorts/")) {
     // Only the Short on screen has its channel bar drawn, but one scrolled past can linger.
-    const links = [...document.querySelectorAll("yt-reel-channel-bar-view-model a[href]")];
-    const onScreen = links.find((link) => {
-      const box = link.getBoundingClientRect();
+    const bars = [...document.querySelectorAll("yt-reel-channel-bar-view-model")];
+    const onScreen = bars.find((bar) => {
+      const box = bar.getBoundingClientRect();
       return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
     });
-    const link = onScreen ?? links[0];
-    return link ? { path: linkPath(link) } : null;
+    const bar = onScreen ?? bars[0];
+    const link = bar?.querySelector("a[href]");
+    return link ? { path: linkPath(link), avatar: imageOf(bar!.querySelector("img")) } : null;
   }
+  const channel = CHANNEL_PAGE.exec(location.pathname)?.[0];
+  if (channel) {
+    const header = document.querySelector("yt-page-header-view-model, #page-header");
+    return {
+      path: channel,
+      name: textOf(header?.querySelector("h1")),
+      avatar: imageOf(header?.querySelector("yt-avatar-shape img")),
+    };
+  }
+  const owner = document.querySelector("ytd-watch-metadata ytd-video-owner-renderer");
   const name = document.querySelector("ytd-watch-metadata ytd-channel-name a[href]");
-  const owner = document.querySelector(
-    "ytd-watch-metadata ytd-video-owner-renderer > a[href], ytm-slim-owner-renderer a[href]",
-  );
-  const link = owner ?? name;
-  return link ? { path: linkPath(link), name: textOf(name) } : null;
+  const link =
+    owner?.querySelector(":scope > a[href]") ??
+    document.querySelector("ytm-slim-owner-renderer a[href]") ??
+    name;
+  return link
+    ? {
+        path: linkPath(link),
+        name: textOf(name),
+        avatar: imageOf(owner?.querySelector("#avatar img")),
+      }
+    : null;
 }
 
 const owner = isTopFrame ? reportOwner(channelOnPage) : null;

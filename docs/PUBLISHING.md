@@ -40,4 +40,4 @@ There is no remote service, telemetry or account. Keep these statements accurate
 
 ## Firefox's data declaration
 
-addons.mozilla.org requires `data_collection_permissions` in the manifest. Unhooked declares `websiteContent`: while Twitch pills are on, links seen in chat go to the lookup services the README lists, and their domains to the icon service. Settings and time history never leave the browser. Check the zip with `bunx addons-linter dist/unhooked-firefox-*.zip` before uploading.
+addons.mozilla.org requires `data_collection_permissions` in the manifest. Unhooked declares `websiteContent`: while Twitch pills are on, links seen in chat go to the lookup services the README lists, and their domains to the icon service. With channel counting on, a channel's picture is fetched from the image server its own page just loaded it from (no cookies, no referrer); weigh whether that also needs `browsingActivity` before the next Firefox submission. Settings and time history never leave the browser. Check the zip with `bunx addons-linter dist/unhooked-firefox-*.zip` before uploading.

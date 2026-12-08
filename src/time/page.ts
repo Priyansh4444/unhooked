@@ -9,6 +9,7 @@ import { TIME_ASK, TIME_PAGE, type PageWho } from "./protocol.ts";
 export interface Owner {
   path: string | null;
   name?: string;
+  avatar?: string;
 }
 
 /** Sites draw the channel after the address changes, sometimes seconds after. */
@@ -29,6 +30,18 @@ export function linkPath(link: Element | null | undefined): string | null {
 export const textOf = (element: Element | null | undefined): string | undefined =>
   element?.textContent?.replace(/\s+/g, " ").trim() || undefined;
 
+/** A picture's address, only when it's a real https one (not a placeholder still loading). */
+export function imageOf(image: Element | null | undefined): string | undefined {
+  const src = image?.getAttribute("src");
+  if (!src) return undefined;
+  try {
+    const url = new URL(src, location.href);
+    return url.protocol === "https:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Reports what `read` finds whenever it changes, and answers the background when it asks. Call
  * `update` from the page's render: it looks again, a few times, only when the address or the
@@ -42,7 +55,12 @@ export function reportOwner(read: () => Owner | null): { update(enabled: boolean
 
   const current = (): PageWho => {
     const owner = on ? read() : null;
-    return { url: location.href, path: owner?.path ?? null, name: owner?.name };
+    return {
+      url: location.href,
+      path: owner?.path ?? null,
+      name: owner?.name,
+      avatar: owner?.avatar,
+    };
   };
 
   const send = () => {

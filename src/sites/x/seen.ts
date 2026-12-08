@@ -4,7 +4,7 @@
  * batches, which adds them to today on this computer.
  */
 import { ext } from "../../shared/ext-api.ts";
-import { linkPath, textOf } from "../../time/page.ts";
+import { imageOf, linkPath, textOf } from "../../time/page.ts";
 import { TIME_SEEN, type SeenReport } from "../../time/protocol.ts";
 
 /** Long enough to read who it's from; scrolling straight past isn't seeing it. */
@@ -28,7 +28,9 @@ let pending: SeenReport = { seen: {}, names: {} };
 let sendTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The post's author and its own address. A quoted post inside it comes later in the page. */
-function readPost(post: Element): { author: string; status: string; name?: string } | null {
+function readPost(
+  post: Element,
+): { author: string; status: string; name?: string; avatar?: string } | null {
   const names = post.querySelector('[data-testid="User-Name"]');
   const author = linkPath(names?.querySelector("a[href]"));
   const status = linkPath(post.querySelector('a[href*="/status/"]:has(time)'));
@@ -37,6 +39,7 @@ function readPost(post: Element): { author: string; status: string; name?: strin
     author,
     status: status.replace(/\/(photo|video|analytics).*$/, ""),
     name: textOf(names?.querySelector("a[href]")),
+    avatar: imageOf(post.querySelector('[data-testid="Tweet-User-Avatar"] img')),
   };
 }
 
@@ -67,6 +70,7 @@ function count(post: Element): void {
   if (counted.size > REMEMBER) counted.delete(counted.values().next().value!);
   pending.seen[read.author] = (pending.seen[read.author] ?? 0) + 1;
   if (read.name) pending.names[read.author] = read.name;
+  if (read.avatar) (pending.avatars ??= {})[read.author] = read.avatar;
   sendTimer ??= setTimeout(send, SEND_EVERY_MS);
 }
 

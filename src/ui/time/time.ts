@@ -22,6 +22,7 @@ import {
   allDays,
   eraseAll,
   forgetHost,
+  getAvatars,
   getIcons,
   getNames,
   setIcon,
@@ -30,6 +31,7 @@ import {
   restoreHost,
   type DayRecord,
   type SiteIcons,
+  type WhoAvatars,
   type WhoNames,
 } from "../../time/store.ts";
 import { whoHandle } from "../../time/who.ts";
@@ -54,6 +56,7 @@ let view: View = computeView([], range, site, Date.now());
 let openSessions: Session[] = [];
 let icons: SiteIcons = {};
 let names: WhoNames = {};
+let avatars: WhoAvatars = {};
 const allWho = { who: false, seen: false };
 /** Sites whose browser icon has been asked for, so a site without one is only asked about once. */
 const iconAsked = new Set<string>();
@@ -453,7 +456,28 @@ function whoNames(key: string): { name: string; handle: string | null } {
   const name = names[key];
   if (!name) return { name: handle, handle: null };
   if (name.toLowerCase() !== handle.replace(/^@/, "").toLowerCase()) return { name, handle };
-  return { name: handle.startsWith("@") ? handle : name, handle: null };
+  // The same name as the handle, written the way its page writes it: "Veritasium", not both.
+  return { name, handle: null };
+}
+
+/**
+ * The account's own picture, with its site's icon in the corner, or just the site's icon until a
+ * picture has been kept. Only pictures held as data are shown, so the page never asks a site.
+ */
+function whoIcon(key: string, site: string): HTMLElement {
+  const src = avatars[key]?.src;
+  if (!src?.startsWith("data:image/")) return siteIcon(site);
+  const slot = document.createElement("span");
+  slot.className = "who-avatar";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.width = image.height = 20;
+  image.addEventListener("error", () => slot.replaceWith(siteIcon(site)), { once: true });
+  image.src = src;
+  const badge = siteIcon(site);
+  badge.classList.add("who-site");
+  slot.append(image, badge);
+  return slot;
 }
 
 function renderWhoList(
@@ -476,7 +500,7 @@ function renderWhoList(
       const title = document.createElement("span");
       title.className = "site-name";
       title.textContent = name;
-      label.append(siteIcon(row.site), title);
+      label.append(whoIcon(row.key, row.site), title);
       if (handle) {
         const small = document.createElement("span");
         small.className = "who-handle";
@@ -737,6 +761,7 @@ async function reload(): Promise<void> {
   document.dispatchEvent(new Event("uh-time-loaded"));
   icons = await getIcons();
   names = await getNames();
+  avatars = await getAvatars();
   openSessions = Object.values((await getTracker()).open).filter(
     (session) => session.seconds >= MIN_SESSION_SECONDS,
   );

@@ -31,6 +31,7 @@ const STATE = "state";
 const TRACKER = "tracker";
 const ICONS = "icons";
 const NAMES = "names";
+const AVATARS = "avatars";
 
 let opened: Promise<IDBDatabase> | null = null;
 
@@ -113,6 +114,7 @@ export async function eraseAll(): Promise<void> {
   tx.objectStore(DAYS).clear();
   tx.objectStore(STATE).put(EMPTY_STATE, TRACKER);
   tx.objectStore(STATE).delete(NAMES);
+  tx.objectStore(STATE).delete(AVATARS);
   await done(tx);
 }
 
@@ -170,6 +172,26 @@ export async function pruneOld(now: number): Promise<void> {
   const tx = (await open()).transaction(DAYS, "readwrite");
   tx.objectStore(DAYS).delete(IDBKeyRange.upperBound(oldest, true));
   await done(tx);
+  await forgetUnused();
+}
+
+/**
+ * Names and pictures of accounts no day mentions any more: forgotten with their site, or past the
+ * days kept. Left until the next start rather than at once, so undoing a Forget finds them again.
+ */
+async function forgetUnused(): Promise<void> {
+  const used = new Set<string>();
+  for (const record of await allDays())
+    for (const key of [...Object.keys(record.who ?? {}), ...Object.keys(record.seen ?? {})])
+      used.add(key);
+  const tx = (await open()).transaction(STATE, "readwrite");
+  const store = tx.objectStore(STATE);
+  for (const name of [NAMES, AVATARS]) {
+    const known = ((await read(store.get(name))) ?? {}) as Record<string, unknown>;
+    const kept = Object.fromEntries(Object.entries(known).filter(([key]) => used.has(key)));
+    if (Object.keys(kept).length !== Object.keys(known).length) store.put(kept, name);
+  }
+  await done(tx);
 }
 
 /** What's being counted. Kept here, because the background can be stopped at any moment. */
@@ -224,5 +246,22 @@ export async function setNames(names: WhoNames): Promise<void> {
     changed = true;
   }
   if (changed) store.put(known, NAMES);
+  await done(tx);
+}
+
+/** Each channel's or account's picture, kept as an image so showing it never touches the network. */
+export type WhoAvatars = Record<string, { src: string; at: number }>;
+
+export async function getAvatars(): Promise<WhoAvatars> {
+  const db = await open();
+  return ((await read(db.transaction(STATE).objectStore(STATE).get(AVATARS))) ?? {}) as WhoAvatars;
+}
+
+export async function setAvatar(key: string, src: string, at: number): Promise<void> {
+  const tx = (await open()).transaction(STATE, "readwrite");
+  const store = tx.objectStore(STATE);
+  const avatars = ((await read(store.get(AVATARS))) ?? {}) as WhoAvatars;
+  avatars[key] = { src, at };
+  store.put(avatars, AVATARS);
   await done(tx);
 }

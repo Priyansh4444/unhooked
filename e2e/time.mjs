@@ -194,7 +194,7 @@ await until(
 
 // YouTube's watch page, as it's drawn: the address doesn't say whose the video is, the page does.
 const video = (handle, name) =>
-  `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
+  `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a><yt-img-shadow id="avatar"><img src="https://yt3.ggpht.com/e2e-${handle}=s88"></yt-img-shadow></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
 const tube = await newPage();
 await stub(tube, [
   ["https://www.youtube.com/watch?v=one", video("SomeChannel", "Some Channel")],
@@ -367,6 +367,8 @@ check(
     "E",
 );
 await ext.timeSetNames({ "youtube.com/@somechannel": "Some Channel", "twitch.tv/xqc": "xQc" });
+await ext.timeSetAvatar("twitch.tv/xqc", dot);
+await ext.timeSetAvatar("x.com/@alice", "https://pbs.twimg.com/profile_images/1/a_normal.jpg");
 await app.reload({ waitUntil: "load" });
 await until("the total is back after a reload", async () => (await text("#hero")) === "4h 15m");
 const whoRows = (list) =>
@@ -384,6 +386,22 @@ check(
   (await whoRows("who")).join() ===
     "xQc||40m · 57%,@alice||20m · 29%,Some Channel|@somechannel|10m · 14%",
   (await whoRows("who")).join(),
+);
+const pictured = () =>
+  app.$$eval("#who li", (items) =>
+    items.map((li) => li.querySelector(".who-avatar img")?.getAttribute("src")?.slice(0, 5) ?? "-"),
+  );
+check(
+  "a channel with a kept picture shows it, an address never",
+  (await pictured()).join() === "data:,-,-",
+  (await pictured()).join(),
+);
+check(
+  "with its site in the corner",
+  await app.$eval(
+    '#who li[data-key="twitch.tv/xqc"]',
+    (li) => !!li.querySelector(".who-avatar .who-site"),
+  ),
 );
 check(
   "accounts are ranked by posts seen",

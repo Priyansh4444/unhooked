@@ -8,10 +8,12 @@ import { STORAGE_KEYS, countsWho } from "../shared/settings.ts";
 import {
   commit,
   commitSeen,
+  getAvatars,
   getIcons,
   getTracker,
   pruneOld,
   setIcon,
+  setAvatar,
   setNames,
   setTracker,
 } from "./store.ts";
@@ -31,7 +33,7 @@ import {
   siteOfUrl,
   type FrontTab,
 } from "./tracker.ts";
-import { pageKnowsWho, samePage, whoFromUrl, whoKeyFromPath } from "./who.ts";
+import { avatarUrl, pageKnowsWho, samePage, whoFromUrl, whoKeyFromPath } from "./who.ts";
 
 const HEARTBEAT = "unhooked-time";
 
@@ -64,8 +66,47 @@ async function iconOf(tabUrl: string, favIconUrl: string): Promise<string | null
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.length || bytes.length > ICON_MOST_BYTES) return null;
   const type = response.headers.get("content-type") ?? "image/png";
-  return `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`;
+  return dataUrl(bytes, type);
 }
+
+const dataUrl = (bytes: Uint8Array, type: string): string => {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return `data:${type};base64,${btoa(text)}`;
+};
+
+// ---- pictures of channels and accounts --------------------------------------------------------
+
+const AVATAR_REFRESH_MS = 14 * 86_400_000;
+const AVATAR_MOST_BYTES = 40_000;
+const AVATAR_TYPES = /^image\/(jpeg|png|webp|gif)$/;
+/** Accounts whose picture has been looked at since the background last started. */
+const avatarChecked = new Set<string>();
+
+/**
+ * Keeps an account's picture as an image, fetched once from the site's own image server, without
+ * cookies or a referrer, so the time page can show it without touching the network.
+ */
+async function rememberAvatar(key: string, address: unknown, now: number): Promise<void> {
+  const url = avatarUrl(address);
+  if (!url || avatarChecked.has(key)) return;
+  avatarChecked.add(key);
+  const known = (await getAvatars())[key];
+  if (known && now - known.at < AVATAR_REFRESH_MS) return;
+  const response = await fetch(url, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    cache: "force-cache",
+  });
+  const type = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+  if (!response.ok || !AVATAR_TYPES.test(type)) return;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > AVATAR_MOST_BYTES) return;
+  await setAvatar(key, dataUrl(bytes, type), now);
+}
+
+const MOST_AVATARS_PER_REPORT = 30;
 
 async function rememberIcon(host: string, tab: FrontTab, now: number): Promise<void> {
   if (iconChecked.has(host) || !tab.url || !tab.favIconUrl) return;
@@ -128,6 +169,14 @@ async function takeSeen(report: SeenReport, tab: chrome.tabs.Tab): Promise<void>
   }
   await commitSeen(dateKey(Date.now()), seen);
   await setNames(names);
+  // Pictures last, and not waited for: one slow image server never holds up the counts.
+  const pictures = Object.entries(report.avatars ?? {}).slice(0, MOST_AVATARS_PER_REPORT);
+  void (async () => {
+    for (const [path, address] of pictures) {
+      const key = whoKeyFromPath(tab.url!, path);
+      if (key && key in seen) await rememberAvatar(key, address, Date.now()).catch(() => {});
+    }
+  })();
 }
 
 export async function frontTab(): Promise<FrontTab | null> {
@@ -229,11 +278,13 @@ export function initTimeTracker(): void {
       pages.set(tab.id, { url: report.url, path: report.path, name: report.name });
       const key = keyOf(report, report.url);
       // Nothing from a private window is kept, not even a name, nor from a site left out.
-      if (key && report.name && !tab.incognito)
+      if (key && (report.name || report.avatar) && !tab.incognito)
         void settings()
-          .then(({ who, ignored }) => {
+          .then(async ({ who, ignored }) => {
             const host = siteOfUrl(report.url);
-            if (who && host && !ignored.includes(host)) return setNames({ [key]: report.name! });
+            if (!who || !host || ignored.includes(host)) return;
+            if (report.name) await setNames({ [key]: report.name });
+            await rememberAvatar(key, report.avatar, Date.now());
           })
           .catch(() => {});
       if (tab.active) onEvent();
