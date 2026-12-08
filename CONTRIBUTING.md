@@ -126,7 +126,7 @@ In `sites/twitch/background/providers.ts`: write `(link, base) => Promise<LinkMe
 
 `bun test` runs the unit tests (preferences, registry and routes, YouTube options, the page runtime through a fake environment, Twitch link parsing, and a production build check).
 
-`e2e/` drives a real browser with the built extension, the same tests in Chrome and Firefox. A special "e2e" build (`dist-e2e-<browser>`) is the real code plus a tiny bridge (`e2e/extension/`) so tests can read and write extension storage and badges; everything else goes through pages like a user would.
+`e2e/` drives a real browser with the built extension, the same tests in Chrome and Firefox. A special "e2e" build (`dist-test-<browser>`) is the real code plus a tiny bridge (`e2e/extension/`) so tests can read and write extension storage and badges; everything else goes through pages like a user would. Never load that folder in the browser you use: the bridge lets any page on `127.0.0.1` read and change the extension's storage. Load `bun run build` output, or a release, instead.
 
 ```sh
 # one-time: browsers (Chrome must be a build that still allows --load-extension, e.g. Chromium)

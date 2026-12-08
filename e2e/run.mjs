@@ -30,7 +30,7 @@ const tests = only.length ? only : ALL;
 
 await buildExtension({
   target: browser,
-  outdir: `dist-e2e-${browser}`,
+  outdir: `dist-test-${browser}`,
   minify: process.env.MINIFY === "1",
   e2e: true,
 });

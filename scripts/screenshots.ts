@@ -15,9 +15,9 @@ const OUT = "docs/screenshots";
 const only = process.argv.slice(2);
 const wanted = (name: string) => !only.length || only.includes(name);
 
-await buildExtension({ target: "chrome", outdir: "dist-e2e-chrome", minify: false, e2e: true });
+await buildExtension({ target: "chrome", outdir: "dist-test-chrome", minify: false, e2e: true });
 // The wand demo's page, allowed up front as if the user had said yes to the browser's prompt.
-const manifestPath = "dist-e2e-chrome/manifest.json";
+const manifestPath = "dist-test-chrome/manifest.json";
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 manifest.host_permissions.push("*://news.ycombinator.com/*");
 await writeFile(manifestPath, JSON.stringify(manifest));

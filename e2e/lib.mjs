@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core";
 import { resolve } from "node:path";
 
 export const BROWSER = process.env.BROWSER === "firefox" ? "firefox" : "chrome";
-const EXT_DEFAULT = `dist-e2e-${BROWSER}`;
+const EXT_DEFAULT = `dist-test-${BROWSER}`;
 const extPath = () => resolve(process.env.EXT ?? EXT_DEFAULT);
 const BINARY = BROWSER === "firefox" ? process.env.FIREFOX_PATH : process.env.CHROME_PATH;
 
