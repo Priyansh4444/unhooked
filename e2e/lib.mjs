@@ -35,6 +35,8 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
       browser: "firefox",
       executablePath: BINARY,
       headless: true,
+      // Headless Firefox still plays sound.
+      extraPrefsFirefox: { "media.volume_scale": "0.0" },
     });
     await browser.installExtension(extPath());
     // Let the add-on finish installing before the harness opens its page.
@@ -49,6 +51,7 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
       ...(process.env.LIVE_PROFILE && { userDataDir: process.env.LIVE_PROFILE }),
       args: [
         "--disable-gpu",
+        "--mute-audio",
         // The extension's own lookups come from its background, which setUserAgent below can't reach.
         "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
         ...(debugExtensions ? ["--enable-unsafe-extension-debugging"] : []),
