@@ -22,7 +22,7 @@ import {
   allDays,
   eraseAll,
   forgetHost,
-  getAvatars,
+  getAvatar,
   getIcons,
   getNames,
   setIcon,
@@ -31,7 +31,6 @@ import {
   restoreHost,
   type DayRecord,
   type SiteIcons,
-  type WhoAvatars,
   type WhoNames,
 } from "../../time/store.ts";
 import { whoHandle } from "../../time/who.ts";
@@ -56,7 +55,8 @@ let view: View = computeView([], range, site, Date.now());
 let openSessions: Session[] = [];
 let icons: SiteIcons = {};
 let names: WhoNames = {};
-let avatars: WhoAvatars = {};
+/** Pictures read so far, by account: only those of rows shown. Null when none is kept. */
+const avatars = new Map<string, string | null>();
 const allWho = { who: false, seen: false };
 /** Sites whose browser icon has been asked for, so a site without one is only asked about once. */
 const iconAsked = new Set<string>();
@@ -465,7 +465,7 @@ function whoNames(key: string): { name: string; handle: string | null } {
  * picture has been kept. Only pictures held as data are shown, so the page never asks a site.
  */
 function whoIcon(key: string, site: string): HTMLElement {
-  const src = avatars[key]?.src;
+  const src = avatars.get(key);
   if (!src?.startsWith("data:image/")) return siteIcon(site);
   const slot = document.createElement("span");
   slot.className = "who-avatar";
@@ -478,6 +478,19 @@ function whoIcon(key: string, site: string): HTMLElement {
   badge.classList.add("who-site");
   slot.append(image, badge);
   return slot;
+}
+
+/** Reads the pictures of the rows in a list that haven't been looked up, and puts them in. */
+async function loadAvatars(list: HTMLElement, rows: WhoRow[]): Promise<void> {
+  const missing = rows.filter((row) => !avatars.has(row.key));
+  await Promise.all(
+    missing.map(async ({ key }) => avatars.set(key, (await getAvatar(key))?.src ?? null)),
+  );
+  for (const { key, site } of missing) {
+    const icon =
+      avatars.get(key) && list.querySelector(`[data-key="${CSS.escape(key)}"] .site-icon`);
+    if (icon) icon.replaceWith(whoIcon(key, site));
+  }
 }
 
 function renderWhoList(
@@ -524,6 +537,7 @@ function renderWhoList(
       return li;
     }),
   );
+  void loadAvatars(list, shown).catch(() => {});
   const more = $(which === "who" ? "moreWho" : "moreSeen");
   more.hidden = rows.length <= FIRST_ROWS;
   more.textContent = allWho[which] ? "Show fewer" : `Show all ${rows.length}`;
@@ -761,7 +775,8 @@ async function reload(): Promise<void> {
   document.dispatchEvent(new Event("uh-time-loaded"));
   icons = await getIcons();
   names = await getNames();
-  avatars = await getAvatars();
+  // One that had no picture may have one now.
+  for (const [key, src] of avatars) if (!src) avatars.delete(key);
   openSessions = Object.values((await getTracker()).open).filter(
     (session) => session.seconds >= MIN_SESSION_SECONDS,
   );

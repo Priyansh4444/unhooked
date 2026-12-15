@@ -60,13 +60,15 @@ function attach(root: Element): void {
 }
 
 // Whose stream or past broadcast this is, for the time page: the channel's name links to it, and
-// so does its picture, the first of the avatars on the page that does (the rest are other channels).
+// so does its picture, the first avatar that does outside the sidebar (the rest are other channels).
 const owner = reportOwner(() => {
   const title = document.querySelector("h1.tw-title");
   const path = linkPath(title?.closest("a[href]"));
   if (!path) return null;
   const avatar = [...document.querySelectorAll("a[href] img.tw-image-avatar")].find(
-    (image) => linkPath(image.closest("a[href]"))?.toLowerCase() === path.toLowerCase(),
+    (image) =>
+      !image.closest('nav, aside, [data-a-target="side-nav-bar"]') &&
+      linkPath(image.closest("a[href]"))?.toLowerCase() === path.toLowerCase(),
   );
   return { path, name: textOf(title), avatar: imageOf(avatar) };
 });

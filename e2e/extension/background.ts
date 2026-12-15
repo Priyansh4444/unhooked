@@ -7,10 +7,11 @@ import { forgetPageReports, frontTab, step, inTurn } from "../../src/time/backgr
 import {
   allDays,
   eraseAll,
-  getAvatars,
+  getAvatar,
   getIcons,
   getNames,
   getTracker,
+  pruneOld,
   putDays,
   setAvatar,
   setIcon,
@@ -86,8 +87,11 @@ async function run({ op, args }: { op: string; args: unknown }): Promise<unknown
     case "timeSetNames":
       await setNames(args as Record<string, string>);
       return {};
-    case "timeAvatars":
-      return getAvatars();
+    case "timeAvatar":
+      return (await getAvatar(args as string)) ?? null;
+    case "timePrune":
+      await pruneOld(Date.now());
+      return {};
     case "timeSetAvatar": {
       const { key, src } = args as { key: string; src: string };
       await setAvatar(key, src, Date.now());

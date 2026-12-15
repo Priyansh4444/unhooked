@@ -24,7 +24,8 @@ let watched = new WeakSet<Element>();
  */
 const observed = new Set<Element>();
 const dwelling = new Map<Element, ReturnType<typeof setTimeout>>();
-let pending: SeenReport = { seen: {}, names: {} };
+type Batch = Omit<SeenReport, "url">;
+let pending: Batch = { seen: {}, names: {} };
 let sendTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The post's author and its own address. A quoted post inside it comes later in the page. */
@@ -47,7 +48,7 @@ function send(): void {
   clearTimeout(sendTimer);
   sendTimer = undefined;
   if (!Object.keys(pending.seen).length) return;
-  const report = pending;
+  const report: SeenReport = { url: location.href, ...pending };
   pending = { seen: {}, names: {} };
   void ext.runtime.sendMessage({ action: TIME_SEEN, ...report }).catch(() => {});
 }

@@ -20,6 +20,8 @@ export const TIME_ASK = "unhooked/time-ask";
 export const TIME_SEEN = "unhooked/time-seen";
 
 export interface SeenReport {
+  /** The page they were on: the last report comes as it closes, when its tab may show another site. */
+  url: string;
   /** Each account's address on the site ("/jack") to how many of its posts were on screen. */
   seen: Record<string, number>;
   names: Record<string, string>;

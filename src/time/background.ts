@@ -8,7 +8,7 @@ import { STORAGE_KEYS, countsWho } from "../shared/settings.ts";
 import {
   commit,
   commitSeen,
-  getAvatars,
+  getAvatar,
   getIcons,
   getTracker,
   pruneOld,
@@ -92,7 +92,7 @@ async function rememberAvatar(key: string, address: unknown, now: number): Promi
   const url = avatarUrl(address);
   if (!url || avatarChecked.has(key)) return;
   avatarChecked.add(key);
-  const known = (await getAvatars())[key];
+  const known = await getAvatar(key);
   if (known && now - known.at < AVATAR_REFRESH_MS) return;
   const response = await fetch(url, {
     credentials: "omit",
@@ -154,14 +154,14 @@ const MOST_PER_REPORT = 500;
 
 /** Posts a page saw, by account. Only for a page that's counted, under its own site's accounts. */
 async function takeSeen(report: SeenReport, tab: chrome.tabs.Tab): Promise<void> {
-  if (tab.incognito || !tab.url) return;
+  if (tab.incognito) return;
   const { who, ignored } = await settings();
-  const host = siteOfUrl(tab.url);
+  const host = siteOfUrl(report.url);
   if (!who || !host || ignored.includes(host)) return;
   const seen: Record<string, number> = {};
   const names: Record<string, string> = {};
   for (const [path, count] of Object.entries(report.seen ?? {})) {
-    const key = whoKeyFromPath(tab.url, path);
+    const key = whoKeyFromPath(report.url, path);
     if (!key || !Number.isFinite(count) || count <= 0) continue;
     seen[key] = (seen[key] ?? 0) + Math.min(Math.round(count), MOST_PER_REPORT);
     const name = report.names?.[path];
@@ -173,7 +173,7 @@ async function takeSeen(report: SeenReport, tab: chrome.tabs.Tab): Promise<void>
   const pictures = Object.entries(report.avatars ?? {}).slice(0, MOST_AVATARS_PER_REPORT);
   void (async () => {
     for (const [path, address] of pictures) {
-      const key = whoKeyFromPath(tab.url!, path);
+      const key = whoKeyFromPath(report.url, path);
       if (key && key in seen) await rememberAvatar(key, address, Date.now()).catch(() => {});
     }
   })();

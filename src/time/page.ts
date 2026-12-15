@@ -43,6 +43,25 @@ export function imageOf(image: Element | null | undefined): string | undefined {
 }
 
 /**
+ * Moving between channels without a page load, a site can link to the new one while still drawing
+ * the last one's name and picture. Whatever is still the last one's is left out until it changes.
+ */
+export function withoutLeftovers(): (owner: Owner | null) => Owner | null {
+  let shown: Owner | null = null;
+  let before: Owner | null = null;
+  return (owner) => {
+    if (!owner?.path) return owner;
+    if (shown && shown.path !== owner.path) before = shown;
+    shown = owner;
+    return {
+      path: owner.path,
+      name: owner.name === before?.name ? undefined : owner.name,
+      avatar: owner.avatar === before?.avatar ? undefined : owner.avatar,
+    };
+  };
+}
+
+/**
  * Reports what `read` finds whenever it changes, and answers the background when it asks. Call
  * `update` from the page's render: it looks again, a few times, only when the address or the
  * setting has changed, so a render on every change to the page costs nothing.
@@ -52,9 +71,10 @@ export function reportOwner(read: () => Owner | null): { update(enabled: boolean
   let at = "";
   let sent = "";
   let timers: ReturnType<typeof setTimeout>[] = [];
+  const settled = withoutLeftovers();
 
   const current = (): PageWho => {
-    const owner = on ? read() : null;
+    const owner = on ? settled(read()) : null;
     return {
       url: location.href,
       path: owner?.path ?? null,

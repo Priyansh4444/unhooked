@@ -192,6 +192,39 @@ await until(
   async () => (await whoSpent("twitch.tv/somestreamer")) >= 1,
 );
 
+// Twitch changes channel without loading a page: the link is the new one's before the name is.
+const channel = (login, name) =>
+  `<a id="link" href="/${login}"><h1 class="tw-title">${name}</h1></a>`;
+const hop = await newPage();
+await stub(hop, [
+  ["https://www.twitch.tv/", `<!doctype html><title>Twitch</title>${channel("first", "First")}`],
+]);
+await hop.goto("https://www.twitch.tv/first", { waitUntil: "load" });
+await hop.bringToFront();
+await until(
+  "a streamer's name is kept",
+  async () => (await ext.timeNames())["twitch.tv/first"] === "First",
+  8000,
+);
+await hop.evaluate(() => {
+  history.pushState({}, "", "/second");
+  document.querySelector("#link").href = "/second";
+  document.body.append(document.createElement("i"));
+  setTimeout(() => (document.querySelector("h1").textContent = "Second"), 2000);
+});
+await sleep(1600);
+check(
+  "the last streamer's name isn't given to the next",
+  (await ext.timeNames())["twitch.tv/second"] === undefined,
+  (await ext.timeNames())["twitch.tv/second"],
+);
+await until(
+  "who gets their own once it's drawn",
+  async () => (await ext.timeNames())["twitch.tv/second"] === "Second",
+  9000,
+);
+await hop.close();
+
 // YouTube's watch page, as it's drawn: the address doesn't say whose the video is, the page does.
 const video = (handle, name) =>
   `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a><yt-img-shadow id="avatar"><img src="https://yt3.ggpht.com/e2e-${handle}=s88"></yt-img-shadow></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
@@ -261,6 +294,24 @@ await until(
   25_000,
 );
 await feed.evaluate(() => scrollTo(0, 0));
+// Leaving X for another site in the same tab, before the next batch is due.
+const leaving = await newPage();
+await stub(leaving, [
+  ["https://x.com/", `<!doctype html><title>Home</title>${post("dave", 9, "Dave")}`],
+  ["https://www.twitch.tv/", page],
+]);
+await leaving.goto("https://x.com/home", { waitUntil: "load" });
+await leaving.bringToFront();
+await sleep(3000);
+await leaving.goto("https://www.twitch.tv/SomeStreamer", { waitUntil: "load" });
+await until(
+  "posts seen just before leaving X count",
+  async () => (await seenOf("x.com/@dave")) === 1,
+  8000,
+);
+check("and not for the site gone to", (await seenOf("twitch.tv/dave")) === 0);
+await leaving.close();
+await feed.bringToFront();
 await sleep(17_000);
 check("and what's seen again isn't counted twice", (await seenOf("x.com/@alice")) === 2);
 await ext.set({ "unhooked.time.ignored": ["x.com"] });
@@ -391,10 +442,9 @@ const pictured = () =>
   app.$$eval("#who li", (items) =>
     items.map((li) => li.querySelector(".who-avatar img")?.getAttribute("src")?.slice(0, 5) ?? "-"),
   );
-check(
+await until(
   "a channel with a kept picture shows it, an address never",
-  (await pictured()).join() === "data:,-,-",
-  (await pictured()).join(),
+  async () => (await pictured()).join() === "data:,-,-",
 );
 check(
   "with its site in the corner",
