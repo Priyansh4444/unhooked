@@ -11,7 +11,7 @@ import {
   type Slice,
   type TrackerState,
 } from "./tracker.ts";
-import { whoSite } from "./who.ts";
+import { whoHandle, whoSite } from "./who.ts";
 
 /** Seconds per site, per hour of the day. */
 export interface DayRecord {
@@ -31,6 +31,11 @@ const STATE = "state";
 const TRACKER = "tracker";
 const ICONS = "icons";
 const NAMES = "names";
+/** Each picture is its own record, so keeping one doesn't rewrite the thousands before it. */
+const avatarId = (key: string): string => `avatar:${key}`;
+const everyAvatar = (): IDBKeyRange => IDBKeyRange.bound("avatar:", "avatar;", false, true);
+/** Pictures of accounts not come across for this long are dropped, and fetched again if they are. */
+const AVATAR_KEEP_DAYS = 60;
 
 let opened: Promise<IDBDatabase> | null = null;
 
@@ -113,6 +118,7 @@ export async function eraseAll(): Promise<void> {
   tx.objectStore(DAYS).clear();
   tx.objectStore(STATE).put(EMPTY_STATE, TRACKER);
   tx.objectStore(STATE).delete(NAMES);
+  tx.objectStore(STATE).delete(everyAvatar());
   await done(tx);
 }
 
@@ -168,7 +174,52 @@ export async function restoreHost(removed: DayRecord[]): Promise<void> {
 export async function pruneOld(now: number): Promise<void> {
   const oldest = dateKey(now - KEEP_DAYS * 86_400_000);
   const tx = (await open()).transaction(DAYS, "readwrite");
-  tx.objectStore(DAYS).delete(IDBKeyRange.upperBound(oldest, true));
+  const days = tx.objectStore(DAYS);
+  days.delete(IDBKeyRange.upperBound(oldest, true));
+  for (const record of (await read(days.getAll())) as DayRecord[]) {
+    const seen = refiled(record.seen);
+    if (seen) days.put({ ...record, seen });
+  }
+  await done(tx);
+  await forgetUnused(now);
+}
+
+/**
+ * Up to 1.0.1, posts seen on X just before leaving it for another site were filed under that site
+ * ("twitch.tv/jack"). Only X counts posts, so they go back to X. Null when there's nothing to move.
+ */
+export function refiled(seen: Record<string, number> = {}): Record<string, number> | null {
+  if (Object.keys(seen).every((key) => whoSite(key) === "x.com")) return null;
+  const fixed: Record<string, number> = {};
+  for (const [key, count] of Object.entries(seen)) {
+    const handle = whoHandle(key).replace(/^@/, "");
+    if (!/^\w{1,15}$/.test(handle)) continue;
+    const right = `x.com/@${handle}`;
+    fixed[right] = (fixed[right] ?? 0) + count;
+  }
+  return fixed;
+}
+
+/**
+ * Names and pictures of accounts no day mentions any more: forgotten with their site, or past the
+ * days kept. Left until the next start rather than at once, so undoing a Forget finds them again.
+ */
+async function forgetUnused(now: number): Promise<void> {
+  const named = new Set<string>();
+  const pictured = new Set<string>();
+  const recent = dateKey(now - AVATAR_KEEP_DAYS * 86_400_000);
+  for (const { date, who, seen } of await allDays())
+    for (const key of [...Object.keys(who ?? {}), ...Object.keys(seen ?? {})]) {
+      named.add(key);
+      if (date >= recent) pictured.add(avatarId(key));
+    }
+  const tx = (await open()).transaction(STATE, "readwrite");
+  const store = tx.objectStore(STATE);
+  const known = ((await read(store.get(NAMES))) ?? {}) as WhoNames;
+  const kept = Object.fromEntries(Object.entries(known).filter(([key]) => named.has(key)));
+  if (Object.keys(kept).length !== Object.keys(known).length) store.put(kept, NAMES);
+  for (const id of await read(store.getAllKeys(everyAvatar())))
+    if (!pictured.has(id as string)) store.delete(id);
   await done(tx);
 }
 
@@ -224,5 +275,22 @@ export async function setNames(names: WhoNames): Promise<void> {
     changed = true;
   }
   if (changed) store.put(known, NAMES);
+  await done(tx);
+}
+
+/** A channel's or account's picture, kept as an image so showing it never touches the network. */
+export interface WhoAvatar {
+  src: string;
+  at: number;
+}
+
+export async function getAvatar(key: string): Promise<WhoAvatar | undefined> {
+  const db = await open();
+  return read(db.transaction(STATE).objectStore(STATE).get(avatarId(key)));
+}
+
+export async function setAvatar(key: string, src: string, at: number): Promise<void> {
+  const tx = (await open()).transaction(STATE, "readwrite");
+  tx.objectStore(STATE).put({ src, at } satisfies WhoAvatar, avatarId(key));
   await done(tx);
 }

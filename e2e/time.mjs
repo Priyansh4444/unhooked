@@ -192,9 +192,42 @@ await until(
   async () => (await whoSpent("twitch.tv/somestreamer")) >= 1,
 );
 
+// Twitch changes channel without loading a page: the link is the new one's before the name is.
+const channel = (login, name) =>
+  `<a id="link" href="/${login}"><h1 class="tw-title">${name}</h1></a>`;
+const hop = await newPage();
+await stub(hop, [
+  ["https://www.twitch.tv/", `<!doctype html><title>Twitch</title>${channel("first", "First")}`],
+]);
+await hop.goto("https://www.twitch.tv/first", { waitUntil: "load" });
+await hop.bringToFront();
+await until(
+  "a streamer's name is kept",
+  async () => (await ext.timeNames())["twitch.tv/first"] === "First",
+  8000,
+);
+await hop.evaluate(() => {
+  history.pushState({}, "", "/second");
+  document.querySelector("#link").href = "/second";
+  document.body.append(document.createElement("i"));
+  setTimeout(() => (document.querySelector("h1").textContent = "Second"), 2000);
+});
+await sleep(1600);
+check(
+  "the last streamer's name isn't given to the next",
+  (await ext.timeNames())["twitch.tv/second"] === undefined,
+  (await ext.timeNames())["twitch.tv/second"],
+);
+await until(
+  "who gets their own once it's drawn",
+  async () => (await ext.timeNames())["twitch.tv/second"] === "Second",
+  9000,
+);
+await hop.close();
+
 // YouTube's watch page, as it's drawn: the address doesn't say whose the video is, the page does.
 const video = (handle, name) =>
-  `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
+  `<!doctype html><title>a video</title><ytd-watch-metadata><div id="owner"><ytd-video-owner-renderer><a href="/@${handle}">.</a><yt-img-shadow id="avatar"><img src="https://yt3.ggpht.com/e2e-${handle}=s88"></yt-img-shadow></ytd-video-owner-renderer><ytd-channel-name id="channel-name"><a href="/@${handle}">${name}</a></ytd-channel-name></div></ytd-watch-metadata>`;
 const tube = await newPage();
 await stub(tube, [
   ["https://www.youtube.com/watch?v=one", video("SomeChannel", "Some Channel")],
@@ -261,6 +294,24 @@ await until(
   25_000,
 );
 await feed.evaluate(() => scrollTo(0, 0));
+// Leaving X for another site in the same tab, before the next batch is due.
+const leaving = await newPage();
+await stub(leaving, [
+  ["https://x.com/", `<!doctype html><title>Home</title>${post("dave", 9, "Dave")}`],
+  ["https://www.twitch.tv/", page],
+]);
+await leaving.goto("https://x.com/home", { waitUntil: "load" });
+await leaving.bringToFront();
+await sleep(3000);
+await leaving.goto("https://www.twitch.tv/SomeStreamer", { waitUntil: "load" });
+await until(
+  "posts seen just before leaving X count",
+  async () => (await seenOf("x.com/@dave")) === 1,
+  8000,
+);
+check("and not for the site gone to", (await seenOf("twitch.tv/dave")) === 0);
+await leaving.close();
+await feed.bringToFront();
 await sleep(17_000);
 check("and what's seen again isn't counted twice", (await seenOf("x.com/@alice")) === 2);
 await ext.set({ "unhooked.time.ignored": ["x.com"] });
@@ -367,6 +418,8 @@ check(
     "E",
 );
 await ext.timeSetNames({ "youtube.com/@somechannel": "Some Channel", "twitch.tv/xqc": "xQc" });
+await ext.timeSetAvatar("twitch.tv/xqc", dot);
+await ext.timeSetAvatar("x.com/@alice", "https://pbs.twimg.com/profile_images/1/a_normal.jpg");
 await app.reload({ waitUntil: "load" });
 await until("the total is back after a reload", async () => (await text("#hero")) === "4h 15m");
 const whoRows = (list) =>
@@ -384,6 +437,21 @@ check(
   (await whoRows("who")).join() ===
     "xQc||40m · 57%,@alice||20m · 29%,Some Channel|@somechannel|10m · 14%",
   (await whoRows("who")).join(),
+);
+const pictured = () =>
+  app.$$eval("#who li", (items) =>
+    items.map((li) => li.querySelector(".who-avatar img")?.getAttribute("src")?.slice(0, 5) ?? "-"),
+  );
+await until(
+  "a channel with a kept picture shows it, an address never",
+  async () => (await pictured()).join() === "data:,-,-",
+);
+check(
+  "with its site in the corner",
+  await app.$eval(
+    '#who li[data-key="twitch.tv/xqc"]',
+    (li) => !!li.querySelector(".who-avatar .who-site"),
+  ),
 );
 check(
   "accounts are ranked by posts seen",
@@ -709,11 +777,28 @@ await until(
   "with time on, channels stay off until chosen",
   async () => (await whoSwitch()) === "false,false",
 );
+// A site with no channels, so the lists are empty and say why.
+await app.click('#sites li[data-host="example.org"] button');
+const emptySays = () =>
+  app.$eval("#whoEmpty", (el) =>
+    el.hidden
+      ? "hidden"
+      : [...el.querySelectorAll("[data-when]")]
+          .filter((part) => !part.hidden)
+          .map((part) => part.dataset.when)
+          .join(),
+  );
+await until(
+  "an empty list says how to turn channels on",
+  async () => (await emptySays()) === "off",
+);
 await app.$eval("#whoSwitch", (el) => el.click());
 await until(
   "and can be turned on",
   async () => (await ext.get("unhooked.time.who"))["unhooked.time.who"] === true,
 );
+await until("after which it no longer asks for that", async () => (await emptySays()) === "on");
+await app.click("#clearSite");
 await ext.set({ "unhooked.time.enabled": false });
 check("no errors on the page", errors.length === 0, errors.join("; "));
 check("nothing on the page reached the network", outside.length === 0, outside.join(", "));

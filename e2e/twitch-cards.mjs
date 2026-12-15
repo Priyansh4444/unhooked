@@ -29,7 +29,7 @@ const links = [
   ["ai-lab-2", "https://openai.com/"],
   ["any-site", "https://developer.mozilla.org/en-US/docs/Web/HTML"],
   ["youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw"],
-  ["youtube-channel", "https://www.youtube.com/@t3dotgg"],
+  ["youtube-channel", "https://www.youtube.com/@mkbhd"],
   ["youtube-channel-id", "https://www.youtube.com/channel/UCbRP3c757lWg9M-U7TyEkXA"],
   ["spotify", "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"],
   ["github-repo", "https://github.com/Priyansh4444/Unhooked"],
@@ -173,7 +173,7 @@ for (const [index, [name]] of links.entries()) {
       () => document.getElementById("uh-twitch-hovercard")?.innerText ?? "",
     );
     const avatar = await page.evaluate(() => !!document.querySelector(".uh-hovercard__avatar"));
-    check("youtube-channel: card names the channel", /theo/i.test(card), card);
+    check("youtube-channel: card names the channel", /marques brownlee/i.test(card), card);
     check("youtube-channel: card shows the channel avatar", avatar);
   }
   if (name === "ai-lab" || name === "ai-lab-2") {

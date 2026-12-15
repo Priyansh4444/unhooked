@@ -39,6 +39,9 @@ let always = false;
 let forThisTab = readTab();
 let weEnteredTheater = false;
 let theaterRequest = 0;
+/** Where a move under way is heading, or null. */
+let movingTo: boolean | null = null;
+let clickedAt = 0;
 let button: HTMLButtonElement | null = null;
 let iconPath: SVGPathElement | null = null;
 let tip: HTMLElement | null = null;
@@ -84,21 +87,38 @@ function relayoutPlayer(): void {
   later(tell, 300);
 }
 
+function cancelMove(): void {
+  theaterRequest += 1;
+  movingTo = null;
+}
+
 /** Keeps clicking, spaced out, until YouTube confirms: it ignores a click while it's changing. */
 function moveTheater(target: boolean): void {
-  const request = ++theaterRequest;
+  cancelMove();
+  const request = theaterRequest;
   if (!WATCH_PATH.test(location.pathname)) return;
+  movingTo = target;
   const giveUpAt = Date.now() + PLAYER_WAIT_MS;
   let clicks = 0;
   const attempt = (): void => {
-    if (request !== theaterRequest || inTheater() === target || clicks === MOST_CLICKS) return;
-    if (Date.now() > giveUpAt) return;
+    if (request !== theaterRequest) return;
+    // A click from the move before this one may still be changing theater.
+    const settling = clickedAt + CLICK_SETTLE_MS - Date.now();
+    if (settling > 0) {
+      later(attempt, settling);
+      return;
+    }
+    if (inTheater() === target || clicks === MOST_CLICKS || Date.now() > giveUpAt) {
+      movingTo = null;
+      return;
+    }
     const size = watchRoot() && document.querySelector<HTMLElement>(SIZE_BUTTON);
     if (!size) {
       later(attempt, PLAYER_POLL_MS);
       return;
     }
     clicks += 1;
+    clickedAt = Date.now();
     size.click();
     later(attempt, CLICK_SETTLE_MS);
   };
@@ -106,14 +126,14 @@ function moveTheater(target: boolean): void {
 }
 
 function enterTheater(): void {
-  if (!inTheater()) weEnteredTheater = true;
+  if (!inTheater() || movingTo === false) weEnteredTheater = true;
   moveTheater(true);
 }
 
 /** Only what we did ourselves is undone: a theater you chose stays. */
 function restoreTheater(): void {
   if (weEnteredTheater) moveTheater(false);
-  else theaterRequest += 1;
+  else cancelMove();
   weEnteredTheater = false;
 }
 
@@ -222,6 +242,8 @@ const anyMenuOpen = (): boolean =>
 function onKey(event: KeyboardEvent): void {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat) return;
   if (isEditableTarget(event.composedPath()[0] ?? event.target)) return;
+  // T is the user's own choice of theater: a retry of ours would undo it.
+  if (event.key === "t" || event.key === "T") cancelMove();
   if (event.code === "Backquote" || event.key === SHORTCUT) {
     if (off || !watchRoot()) return;
     event.preventDefault();
@@ -273,6 +295,7 @@ export function stopFill(): void {
   theaterWatcher.disconnect();
   for (const timer of timers) clearTimeout(timer);
   timers.clear();
+  cancelMove();
   button?.remove();
   hideTip();
   if (!always) document.documentElement.classList.remove(FILL_CLASS);

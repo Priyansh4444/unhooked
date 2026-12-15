@@ -241,7 +241,7 @@ await ext.set({ "unhooked.site.reddit.hideHomeFeed": false });
 // The wand shortcut recorder.
 check(
   "the wand button shows its shortcut",
-  /E$/.test(await onReddit.$eval("#wandShortcut", (el) => el.textContent.trim())),
+  (await onReddit.$eval("#wandShortcut", (el) => el.textContent.trim())).endsWith("E"),
 );
 await onReddit.click("#wandShortcut");
 await until(
@@ -258,7 +258,7 @@ await until(
   async () => (await ext.get("unhooked.wandShortcut"))["unhooked.wandShortcut"] === "Ctrl+Alt+KeyK",
 );
 await until("the new shortcut shows on the button", async () =>
-  /K$/.test(await onReddit.$eval("#wandShortcut", (el) => el.textContent.trim())),
+  (await onReddit.$eval("#wandShortcut", (el) => el.textContent.trim())).endsWith("K"),
 );
 await onReddit.click("#wandShortcut");
 await onReddit.keyboard.press("Backspace");

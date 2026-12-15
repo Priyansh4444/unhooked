@@ -27,7 +27,7 @@ const browser = await puppeteer.launch({
   headless: false,
   userDataDir: profile,
   defaultViewport: null,
-  args: ["--no-first-run", "--no-default-browser-check"],
+  args: ["--no-first-run", "--no-default-browser-check", "--mute-audio"],
 });
 const [first] = await browser.pages();
 await first?.goto(SIGN_IN[0]!);

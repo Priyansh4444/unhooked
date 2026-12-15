@@ -80,7 +80,7 @@ await until(
 );
 check(
   "the rule is readable, not a generated path",
-  /aside\.promo-card$/.test((await wandState(page)).selector),
+  (await wandState(page)).selector.endsWith("aside.promo-card"),
   (await wandState(page)).selector,
 );
 await press(page, "s");
@@ -91,7 +91,7 @@ await until("S widens back to all", async () => (await wandState(page))?.count =
 const heading = await center(page, "#promo-heading");
 await page.mouse.move(heading.x, heading.y);
 await until("pointing inside a part picks the whole part", async () =>
-  /aside\.promo-card$/.test((await wandState(page))?.selector ?? ""),
+  (await wandState(page))?.selector?.endsWith("aside.promo-card"),
 );
 await press(page, "ArrowDown");
 await until("↓ narrows to exactly what is under the pointer", async () =>
@@ -99,7 +99,7 @@ await until("↓ narrows to exactly what is under the pointer", async () =>
 );
 await press(page, "ArrowUp");
 await until("↑ widens back to the part", async () =>
-  /aside\.promo-card$/.test((await wandState(page))?.selector ?? ""),
+  (await wandState(page))?.selector?.endsWith("aside.promo-card"),
 );
 
 const away = await center(page, "#away");
@@ -125,7 +125,7 @@ await page.mouse.move(away.x, away.y);
 await sleep(150);
 await page.mouse.move(heading.x, heading.y);
 await until("pointing again picks the promo", async () =>
-  /aside\.promo-card$/.test((await wandState(page))?.selector ?? ""),
+  (await wandState(page))?.selector?.endsWith("aside.promo-card"),
 );
 await press(page, "Enter");
 await until("picking again saves again", async () => (await rules()).length === 1);

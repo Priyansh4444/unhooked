@@ -141,3 +141,27 @@ export function samePage(a: string | undefined, b: string | undefined): boolean 
     return false;
   }
 }
+
+/**
+ * Where each site keeps its avatars. A picture a page reports is only fetched from one of these,
+ * so a page can't make the extension request anything else.
+ */
+const AVATAR_HOSTS: Record<string, RegExp> = {
+  "yt3.ggpht.com": /^\//,
+  "yt3.googleusercontent.com": /^\//,
+  "pbs.twimg.com": /^\/profile_images\//,
+  "static-cdn.jtvnw.net": /^\/jtv_user_pictures\//,
+};
+
+/** A channel's or account's picture, as an address it's safe to fetch, or null. */
+export function avatarUrl(url: unknown): string | null {
+  if (typeof url !== "string" || url.length > 500) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port)
+      return null;
+    return AVATAR_HOSTS[parsed.hostname]?.test(parsed.pathname) ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}

@@ -22,6 +22,7 @@ import {
   allDays,
   eraseAll,
   forgetHost,
+  getAvatar,
   getIcons,
   getNames,
   setIcon,
@@ -54,6 +55,8 @@ let view: View = computeView([], range, site, Date.now());
 let openSessions: Session[] = [];
 let icons: SiteIcons = {};
 let names: WhoNames = {};
+/** Pictures read so far, by account: only those of rows shown. Null when none is kept. */
+const avatars = new Map<string, string | null>();
 const allWho = { who: false, seen: false };
 /** Sites whose browser icon has been asked for, so a site without one is only asked about once. */
 const iconAsked = new Set<string>();
@@ -453,7 +456,41 @@ function whoNames(key: string): { name: string; handle: string | null } {
   const name = names[key];
   if (!name) return { name: handle, handle: null };
   if (name.toLowerCase() !== handle.replace(/^@/, "").toLowerCase()) return { name, handle };
-  return { name: handle.startsWith("@") ? handle : name, handle: null };
+  // The same name as the handle, written the way its page writes it: "Veritasium", not both.
+  return { name, handle: null };
+}
+
+/**
+ * The account's own picture, with its site's icon in the corner, or just the site's icon until a
+ * picture has been kept. Only pictures held as data are shown, so the page never asks a site.
+ */
+function whoIcon(key: string, site: string): HTMLElement {
+  const src = avatars.get(key);
+  if (!src?.startsWith("data:image/")) return siteIcon(site);
+  const slot = document.createElement("span");
+  slot.className = "who-avatar";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.width = image.height = 20;
+  image.addEventListener("error", () => slot.replaceWith(siteIcon(site)), { once: true });
+  image.src = src;
+  const badge = siteIcon(site);
+  badge.classList.add("who-site");
+  slot.append(image, badge);
+  return slot;
+}
+
+/** Reads the pictures of the rows in a list that haven't been looked up, and puts them in. */
+async function loadAvatars(list: HTMLElement, rows: WhoRow[]): Promise<void> {
+  const missing = rows.filter((row) => !avatars.has(row.key));
+  await Promise.all(
+    missing.map(async ({ key }) => avatars.set(key, (await getAvatar(key))?.src ?? null)),
+  );
+  for (const { key, site } of missing) {
+    const icon =
+      avatars.get(key) && list.querySelector(`[data-key="${CSS.escape(key)}"] .site-icon`);
+    if (icon) icon.replaceWith(whoIcon(key, site));
+  }
 }
 
 function renderWhoList(
@@ -476,7 +513,7 @@ function renderWhoList(
       const title = document.createElement("span");
       title.className = "site-name";
       title.textContent = name;
-      label.append(siteIcon(row.site), title);
+      label.append(whoIcon(row.key, row.site), title);
       if (handle) {
         const small = document.createElement("span");
         small.className = "who-handle";
@@ -500,10 +537,16 @@ function renderWhoList(
       return li;
     }),
   );
+  void loadAvatars(list, shown).catch(() => {});
   const more = $(which === "who" ? "moreWho" : "moreSeen");
   more.hidden = rows.length <= FIRST_ROWS;
   more.textContent = allWho[which] ? "Show fewer" : `Show all ${rows.length}`;
-  $(`${which}Empty`).hidden = rows.length > 0;
+  const empty = $(`${which}Empty`);
+  empty.hidden = rows.length > 0;
+  // Say how to turn it on only while it's off.
+  const on = tracking && countingWho;
+  for (const part of empty.querySelectorAll<HTMLElement>("[data-when]"))
+    part.hidden = part.dataset.when !== (on ? "on" : "off");
 }
 
 function renderWho(): void {
@@ -732,6 +775,8 @@ async function reload(): Promise<void> {
   document.dispatchEvent(new Event("uh-time-loaded"));
   icons = await getIcons();
   names = await getNames();
+  // One that had no picture may have one now.
+  for (const [key, src] of avatars) if (!src) avatars.delete(key);
   openSessions = Object.values((await getTracker()).open).filter(
     (session) => session.seconds >= MIN_SESSION_SECONDS,
   );

@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core";
 import { resolve } from "node:path";
 
 export const BROWSER = process.env.BROWSER === "firefox" ? "firefox" : "chrome";
-const EXT_DEFAULT = `dist-e2e-${BROWSER}`;
+const EXT_DEFAULT = `dist-test-${BROWSER}`;
 const extPath = () => resolve(process.env.EXT ?? EXT_DEFAULT);
 const BINARY = BROWSER === "firefox" ? process.env.FIREFOX_PATH : process.env.CHROME_PATH;
 
@@ -35,6 +35,8 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
       browser: "firefox",
       executablePath: BINARY,
       headless: true,
+      // Headless Firefox still plays sound.
+      extraPrefsFirefox: { "media.volume_scale": "0.0" },
     });
     await browser.installExtension(extPath());
     // Let the add-on finish installing before the harness opens its page.
@@ -49,6 +51,7 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
       ...(process.env.LIVE_PROFILE && { userDataDir: process.env.LIVE_PROFILE }),
       args: [
         "--disable-gpu",
+        "--mute-audio",
         // The extension's own lookups come from its background, which setUserAgent below can't reach.
         "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
         ...(debugExtensions ? ["--enable-unsafe-extension-debugging"] : []),
@@ -129,6 +132,9 @@ export async function launch({ attempt = 1, debugExtensions = false } = {}) {
     /** What each channel or account is called, as its page showed it. */
     timeNames: () => call({ op: "timeNames", args: null }),
     timeSetNames: (names) => call({ op: "timeSetNames", args: names }),
+    timeAvatar: (key) => call({ op: "timeAvatar", args: key }),
+    timePrune: () => call({ op: "timePrune", args: null }),
+    timeSetAvatar: (key, src) => call({ op: "timeSetAvatar", args: { key, src } }),
     /** Drop what pages told the background about whose they are, as a restart would. */
     timeForgetPages: () => call({ op: "timeForgetPages", args: null }),
     /** Credit the time so far, and read the history and what's being counted together. */

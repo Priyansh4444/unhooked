@@ -614,7 +614,7 @@ function bind(): void {
     render();
     void refreshSelected();
   });
-  $("siteEnabled").addEventListener("change", (event) => {
+  $("siteEnabled").addEventListener("change", () => {
     void write(siteSwitchPatch(raw, selected));
   });
   const setPaused = (value: boolean) =>

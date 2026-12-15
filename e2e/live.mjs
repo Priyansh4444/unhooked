@@ -18,7 +18,7 @@ import { OPTION_CLASSES } from "../src/sites/youtube/options.ts";
 import { parseOptionSelectors, controlsCss } from "../src/sites/youtube/selectors.ts";
 
 process.env.LIVE_PROFILE ??= join(homedir(), ".cache", "unhooked-live-profile");
-process.env.EXT ??= "dist-e2e-chrome";
+process.env.EXT ??= "dist-test-chrome";
 await buildExtension({ target: "chrome", outdir: process.env.EXT, minify: true, e2e: true });
 const { launch, sleep } = await import("./lib.mjs");
 

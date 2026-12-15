@@ -96,6 +96,27 @@ await press(page, "Escape");
 state = await until((s) => !s.theater);
 check("Esc goes back", !state.theater);
 
+// Unhooked clicks again when YouTube ignored it, and must not take back what was pressed since.
+await sleep(1000);
+await press(page, "Backquote");
+await until((s) => s.theater);
+await press(page, "t");
+await sleep(2500);
+state = await ytState(page);
+check("T right after filling stays out of theater", !state.theater);
+await press(page, "t");
+await until(isFilling);
+await sleep(1000);
+await press(page, "Backquote");
+await press(page, "Backquote");
+await sleep(2500);
+state = await ytState(page);
+check("` twice quickly fills it again", isFilling(state), JSON.stringify(state.player));
+await press(page, "Backquote");
+await sleep(2500);
+state = await ytState(page);
+check("and ` still goes back", !state.theater);
+
 // With the recommendations hidden, the video takes the width they left.
 await ext.set({
   "unhooked.site.youtube.fillTheater": false,
