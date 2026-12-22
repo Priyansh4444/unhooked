@@ -46,17 +46,40 @@ function absolute(href: string | undefined, base: string): string | undefined {
   }
 }
 
+/**
+ * Every whole tag of one name, in one pass. A pattern like /<meta[^>]*>/ starts again at each "<meta"
+ * and reads to the end when there's no ">", so 2 MB of them would hold the background for minutes.
+ */
+export function tagsIn(html: string, name: string): { tag: string; end: number }[] {
+  const tags: { tag: string; end: number }[] = [];
+  const start = new RegExp(`<${name}\\b`, "gi");
+  for (let match = start.exec(html); match; match = start.exec(html)) {
+    const end = html.indexOf(">", match.index) + 1;
+    if (!end) break;
+    tags.push({ tag: html.slice(match.index, end), end });
+    start.lastIndex = end;
+  }
+  return tags;
+}
+
+function titleOf(html: string): string | undefined {
+  const [open] = tagsIn(html, "title");
+  if (!open) return undefined;
+  const length = html.slice(open.end).search(/<\/title>/i);
+  return length < 0 ? undefined : html.slice(open.end, open.end + length);
+}
+
 /** Reads og:* and twitter:* meta tags (falling back to <title> / meta description). */
 export function parseOpenGraph(html: string, baseUrl: string): OpenGraph {
   // The whole document, not just <head>: some sites (YouTube) put their tags in the body.
   // The first occurrence wins, so a normal page still uses the ones in its head.
   const meta = new Map<string, string>();
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const { tag } of tagsIn(html, "meta")) {
     const key = (attr(tag, "property") ?? attr(tag, "name"))?.toLowerCase();
     const content = attr(tag, "content");
     if (key && content && !meta.has(key)) meta.set(key, decodeEntities(content).trim());
   }
-  const pageTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const pageTitle = titleOf(html);
   const get = (...keys: string[]) => keys.map((k) => meta.get(k)).find(Boolean);
 
   return {

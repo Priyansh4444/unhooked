@@ -44,6 +44,8 @@ export function observeChat(
         if (node.isConnected) process(node);
       });
     }
+    // What's queued now is only the pills just made: nothing else has run since Twitch's change.
+    observer.takeRecords();
   });
   observer.observe(chatRoot, { childList: true, subtree: true });
   process(chatRoot); // messages already on screen

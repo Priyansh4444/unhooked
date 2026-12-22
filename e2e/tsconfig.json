@@ -1,0 +1,12 @@
+{
+  // The browser suites are plain JavaScript. This checks what breaks them silently: imports that
+  // moved, names that don't exist and calls that don't fit. It's loose about what a page holds.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["./**/*", "../scripts/**/*"],
+  "exclude": ["shots"]
+}

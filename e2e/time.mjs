@@ -382,7 +382,7 @@ const worker = await browser.waitForTarget((t) => t.type() === "service_worker")
 const url = `chrome-extension://${new URL(worker.url()).host}/ui/time/index.html`;
 const app = await newPage({ width: 1280, height: 900 });
 const errors = [];
-app.on("pageerror", (error) => errors.push(error.message));
+app.on("pageerror", (error) => errors.push(String(error)));
 // Everything it shows is the extension's own: not a single request leaves the browser.
 const outside = [];
 app.on("request", (request) => {

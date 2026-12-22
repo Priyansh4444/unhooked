@@ -1,7 +1,7 @@
 import { TWITCH_ACTIONS } from "./sites/twitch/protocol.ts";
 import { ext } from "./shared/ext-api.ts";
 import { injectScript } from "./shared/inject.ts";
-import { siteSwitchPatch } from "./shared/preferences.ts";
+import { siteSwitchPatch } from "./shared/switches.ts";
 import { initWandPages } from "./sites/custom/pages.ts";
 import { WAND_ACTION } from "./sites/custom/protocol.ts";
 import {
@@ -69,6 +69,11 @@ ext.runtime.onMessage.addListener(
     // Film mode's screenshot. Works where Unhooked was just invoked on this tab, or with access to
     // all sites. Without either, a small window asks, the first time it's needed.
     if (message?.action === FILM_CAPTURE && typeof tab?.windowId === "number") {
+      // The browser photographs whatever tab is showing, so only while that's the one that asked.
+      if (!tab.active) {
+        sendResponse({ error: "tab not showing" });
+        return false;
+      }
       ext.tabs.captureVisibleTab(tab.windowId, { format: "png" }).then(
         (image) => sendResponse({ image }),
         async () => {

@@ -18,7 +18,9 @@ src/
   background.ts            entry: install defaults, shortcuts, screenshots, Twitch
   sites/
     hosts.ts               every site's hosts: manifests, registries and the popup read this
-    registry.ts            hide controls: per-site features, route classifiers, generated CSS
+    registry.ts            hide controls: per-site features, selectors and labels, generated CSS
+    routes.ts              which page of a site this is, and which are feeds
+    tables.macro.ts        what page scripts need from the registry, worked out at build time
     social/content.ts      hide controls for X, Reddit, Instagram, TikTok, Facebook, LinkedIn, Threads
     custom/content.ts      on every site: applies wand removals, draws hover previews
     wand/content.ts        the magic wand, injected by the popup on demand
@@ -64,7 +66,7 @@ Each folder under `sites/` with a `content.ts` is bundled to `dist/sites/<name>/
 
 ### Add a hide-control site
 
-1. `sites/hosts.ts`: add its hosts. 2. `sites/registry.ts`: add a route classifier and its features (conservative selectors; feed rules on `home`, sidebar-only rules on `*`). 3. Add the site to `SOCIAL_SITES` in `build/manifest.ts`. 4. Draw it in `ui/picker/sketches.ts`, from measurements (below); a unit test fails until every feature appears in a sketch. 5. Add a fixture to `e2e/social-fixtures.mjs`.
+1. `sites/hosts.ts`: add its hosts. 2. `sites/routes.ts`: add a route classifier and its feeds. `sites/registry.ts`: add its features (conservative selectors; feed rules on `home`, sidebar-only rules on `*`). 3. Add the site to `SOCIAL_SITES` in `build/manifest.ts`. 4. Draw it in `ui/picker/sketches.ts`, from measurements (below); a unit test fails until every feature appears in a sketch. 5. Add a fixture to `e2e/social-fixtures.mjs`.
 
 ### Test the real sites
 

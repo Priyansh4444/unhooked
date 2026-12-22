@@ -38,50 +38,52 @@ async function framePost(post: HTMLElement): Promise<void> {
   film.__unhookedFilm?.frame(post, true);
 }
 
-function filmSlot(post: HTMLElement): HTMLElement {
-  const slot = document.createElement("div");
-  slot.className = SLOT;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "uh-film-btn";
-  button.title = "Frame this post";
-  button.setAttribute("aria-label", "Frame this post in film mode");
-  button.innerHTML = FILM_ICON;
-  button.addEventListener("click", (event) => {
-    // A click anywhere else on a post opens it.
-    event.preventDefault();
-    event.stopPropagation();
-    void framePost(post);
-  });
-  slot.append(button);
-  return slot;
+/**
+ * Every button is a copy of this one, and one listener answers for them all. It's on the document,
+ * after the window's, so film mode and the wand still get the click first while they're on.
+ */
+const slotTemplate = document.createElement("div");
+slotTemplate.className = SLOT;
+slotTemplate.innerHTML = `<button type="button" class="uh-film-btn" title="Frame this post" aria-label="Frame this post in film mode">${FILM_ICON}</button>`;
+
+function onFilmClick(event: MouseEvent): void {
+  const post = (event.target as Element).closest?.(`.${SLOT} button`)?.closest("article");
+  if (!post) return;
+  // A click anywhere else on a post opens it.
+  event.preventDefault();
+  event.stopPropagation();
+  void framePost(post);
 }
+
+const POST = 'article[data-testid="tweet"]';
 
 /**
  * Directly left of the last action, Share, on every post and every layout, so the rest of the row
  * keeps X's own rhythm. X can draw actions after the rest, so this is checked again every time.
  */
-function placeSlot(row: HTMLElement, slot: HTMLElement): void {
-  const last = row.lastElementChild;
-  const share = last === slot ? slot.previousElementSibling : last;
-  if (slot.parentElement === row && slot.nextElementSibling === share) return;
-  // X's icons change size between the timeline and a post's own page, so copy them, not a number.
-  const neighbour = share?.querySelector("svg") ?? row.querySelector("svg");
-  if (neighbour) {
-    slot.style.setProperty("--uh-film-size", `${neighbour.getBoundingClientRect().width}px`);
-    slot.style.color = getComputedStyle(neighbour).color;
-  }
-  row.insertBefore(slot, share);
-}
-
-const POST = 'article[data-testid="tweet"]';
-
 function addFilmButtons(): void {
-  for (const row of document.querySelectorAll<HTMLElement>(`${POST} [role="group"]`)) {
-    const slot =
-      row.querySelector<HTMLElement>(`:scope > .${SLOT}`) ??
-      filmSlot(row.closest<HTMLElement>("article")!);
-    placeSlot(row, slot);
+  const moves: { row: Element; slot: HTMLElement; width?: number; color?: string }[] = [];
+  for (const row of document.querySelectorAll(`${POST} [role="group"]`)) {
+    const last = row.lastElementChild;
+    if (last?.previousElementSibling?.className === SLOT) continue;
+    const slot = row.querySelector<HTMLElement>(`:scope > .${SLOT}`);
+    // X's icons change size between the timeline and a post's own page, so copy them, not a number.
+    const icon = (last === slot ? last?.previousElementSibling : last)?.querySelector("svg");
+    const neighbour = icon ?? row.querySelector(`:scope > :not(.${SLOT}) svg`);
+    moves.push({
+      row,
+      slot: slot ?? (slotTemplate.cloneNode(true) as HTMLElement),
+      width: neighbour?.getBoundingClientRect().width,
+      color: neighbour ? getComputedStyle(neighbour).color : undefined,
+    });
+  }
+  // Every measurement first: a change between two of them would have the browser lay X out again
+  // for each post.
+  for (const { row, slot, width, color } of moves) {
+    if (width !== undefined) slot.style.setProperty("--uh-film-size", `${width}px`);
+    if (color) slot.style.color = color;
+    const last = row.lastElementChild;
+    row.insertBefore(slot, last === slot ? slot.previousElementSibling : last);
   }
 }
 
@@ -104,8 +106,10 @@ const postWatcher = new MutationObserver(() => {
 
 function watchPostsFor(buttons: boolean, count: boolean): void {
   const was = buttonsOn || counting;
-  if (buttonsOn && !buttons)
+  if (buttonsOn && !buttons) {
+    document.removeEventListener("click", onFilmClick, true);
     for (const slot of document.querySelectorAll(`.${SLOT}`)) slot.remove();
+  } else if (buttons && !buttonsOn) document.addEventListener("click", onFilmClick, true);
   const changed = buttons !== buttonsOn || count !== counting;
   buttonsOn = buttons;
   counting = countSeenPosts(count);

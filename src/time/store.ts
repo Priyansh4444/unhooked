@@ -102,6 +102,11 @@ export async function commitSeen(date: string, seen: Record<string, number>): Pr
   await done(tx);
 }
 
+export async function oneDay(date: string): Promise<DayRecord | undefined> {
+  const db = await open();
+  return read(db.transaction(DAYS).objectStore(DAYS).get(date));
+}
+
 export async function allDays(): Promise<DayRecord[]> {
   const db = await open();
   return read(db.transaction(DAYS).objectStore(DAYS).getAll() as IDBRequest<DayRecord[]>);

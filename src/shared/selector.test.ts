@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { isStableToken } from "./selector.ts";
+import { attr, isStableToken } from "./selector.ts";
+
+describe("attribute selectors", () => {
+  it("keeps a label's quotes and line breaks inside its string", () => {
+    expect(attr("aria-label", 'Say "hi"\nnow')).toBe('[aria-label="Say \\"hi\\"\\a now"]');
+  });
+});
 
 describe("stable selector tokens", () => {
   it.each([

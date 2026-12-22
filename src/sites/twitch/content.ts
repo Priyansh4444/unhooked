@@ -6,7 +6,7 @@
  */
 
 import { ext } from "../../shared/ext-api.ts";
-import { isPaused } from "../../shared/preferences.ts";
+import { isPaused } from "../../shared/switches.ts";
 import { DEFAULTS, STORAGE_KEYS } from "../../shared/settings.ts";
 import { bindHovercard, setHoverDelay, unbindHovercard } from "./chat/hovercard.ts";
 import { observeChat, type ChatObserver } from "./chat/observer.ts";

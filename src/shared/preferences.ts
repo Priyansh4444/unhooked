@@ -1,11 +1,20 @@
 /**
  * Hide-control preferences: independent scalar storage keys, so unrelated writes can't overwrite
- * each other. Only the popup writes them; content scripts read them.
+ * each other. Only the popup writes them.
+ *
+ * This brings the whole control registry with it, so page scripts and the background read
+ * shared/switches.ts, shared/redirect.ts and shared/removals.ts instead.
  */
 import { controlSiteById, type ControlSite } from "../sites/registry.ts";
 import { mergeLegacyOptions, type YouTubeOptions } from "../sites/youtube/options.ts";
+import { isSitePath, skipSettings, type SkipSettings } from "./redirect.ts";
+import type { CustomRule } from "./removals.ts";
 import { STORAGE_KEYS } from "./settings.ts";
-import { isPaused, type RawStorage } from "./switches.ts";
+import { bool, keyOf, type RawStorage } from "./switches.ts";
+
+export { youTubeOptions } from "../sites/youtube/options.ts";
+export { isSitePath } from "./redirect.ts";
+export { customKey, customRules, type CustomRule } from "./removals.ts";
 
 export { isPaused, mergeChanges, siteSwitchOn, siteSwitchPatch } from "./switches.ts";
 
@@ -13,19 +22,12 @@ export type { RawStorage } from "./switches.ts";
 export type Preset = "balanced" | "hideAll" | "clear";
 export const PRESETS: readonly Preset[] = ["balanced", "hideAll", "clear"];
 
-export interface SiteSettings {
-  paused: boolean;
-  enabled: boolean;
+export interface SiteSettings extends SkipSettings {
   features: Record<string, boolean>;
-  /** Skip the feeds: leave the site's feed pages for `redirectTo`. */
-  redirect: boolean;
-  redirectTo: string;
 }
 
 /** Keys that are about the whole site rather than one control. */
 const SITE_KEYS = ["enabled", "redirect", "redirectTo"];
-
-const keyOf = (siteId: string, featureId: string): string => `unhooked.site.${siteId}.${featureId}`;
 
 /** A preference's storage key, checked: writing one nothing reads would be lost silently. */
 export function preferenceKey(siteId: string, featureId: string): string {
@@ -35,12 +37,7 @@ export function preferenceKey(siteId: string, featureId: string): string {
   return keyOf(siteId, featureId);
 }
 
-const bool = (value: unknown, fallback: boolean): boolean =>
-  typeof value === "boolean" ? value : fallback;
-
 /** Missing YouTube keys fall back to the legacy `unhookedOptions` object; explicit values win. */
-// Runs on every change a page makes to <html>, so it reads keys without checking them again: they
-// come from the site's own list.
 export function resolveSettings(raw: RawStorage, site: ControlSite): SiteSettings {
   const legacy = mergeLegacyOptions(raw[STORAGE_KEYS.LEGACY_YOUTUBE_OPTIONS]);
   const features: Record<string, boolean> = {};
@@ -50,29 +47,7 @@ export function resolveSettings(raw: RawStorage, site: ControlSite): SiteSetting
       site.id === "youtube" ? legacy[f.id as keyof YouTubeOptions] : false,
     );
   }
-  const redirectTo = raw[keyOf(site.id, "redirectTo")];
-  return {
-    paused: isPaused(raw),
-    enabled: bool(raw[keyOf(site.id, "enabled")], true),
-    features,
-    redirect: bool(raw[keyOf(site.id, "redirect")], false),
-    redirectTo:
-      typeof redirectTo === "string" && isSitePath(redirectTo)
-        ? redirectTo
-        : site.redirect.choices[0]!.path,
-  };
-}
-
-/** A path on the same site ("/feed/subscriptions"), never another origin ("//evil.example"). */
-export const isSitePath = (path: string): boolean =>
-  /^\/(?![/\\])/.test(path) && path.length < 300 && !/\s/.test(path);
-
-export function youTubeOptions(raw: RawStorage): YouTubeOptions {
-  const state = resolveSettings(raw, controlSiteById("youtube")!);
-  return {
-    ...(state.features as Omit<YouTubeOptions, "extensionDisabled">),
-    extensionDisabled: state.paused || !state.enabled,
-  };
+  return { ...skipSettings(raw, site.id), features };
 }
 
 export function featurePatch(siteId: string, featureId: string, value: boolean): RawStorage {
@@ -107,32 +82,6 @@ export function matchingPreset(siteId: string, state: SiteSettings): Preset | un
       (f) => f.layout || patch[preferenceKey(siteId, f.id)] === state.features[f.id],
     );
   });
-}
-
-// ---- wand removals ----------------------------------------------------------------------------
-
-/** Something the wand removed: a selector found by clicking the page, and what it was called. */
-export interface CustomRule {
-  selector: string;
-  label: string;
-  at: number;
-  /** What the wand called it, kept once the user renames it. */
-  original?: string;
-}
-
-export const customKey = (siteId: string): string => `unhooked.custom.${siteId}`;
-
-/** The site's wand removals, ignoring anything malformed in storage. `siteId` may be `web:<host>`. */
-export function customRules(raw: RawStorage, siteId: string): CustomRule[] {
-  const list = raw[customKey(siteId)];
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (rule): rule is CustomRule =>
-      !!rule &&
-      typeof rule.selector === "string" &&
-      rule.selector.length > 0 &&
-      rule.selector.length < 600,
-  );
 }
 
 /** The removals with one renamed; an empty name goes back to what the wand called it. */

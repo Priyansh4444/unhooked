@@ -3,7 +3,8 @@ import { watch } from "node:fs";
 import { cp, mkdir, readdir, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { minify as terser } from "terser";
-import { BUNDLES, ICONS, createManifest, type Target } from "./build/manifest.ts";
+import { BUNDLES, ICONS, SOCIAL_SITES, createManifest, type Target } from "./build/manifest.ts";
+import { compileSiteCss, controlSiteById } from "./src/sites/registry.ts";
 
 /**
  * bun build.ts [chrome|firefox|safari|all]   (set NODE_ENV=production for minified output)
@@ -103,6 +104,11 @@ export async function buildExtension({
       await writeFile(join(outdir, "sites", site, file), minify ? minifyCss(css) : css);
     }
   }
+  for (const site of SOCIAL_SITES) {
+    const css = compileSiteCss(controlSiteById(site)!);
+    await writeFile(join(outdir, "sites/social", `${site}.css`), minify ? minifyCss(css) : css);
+  }
+
   await bundle(
     [
       "src/ui/popup/index.html",
@@ -154,7 +160,7 @@ export async function buildExtension({
       "*://example.org/*",
       ...(noCaptureAccess ? [] : ["<all_urls>"]),
     );
-  await writeFile(join(outdir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  await writeFile(join(outdir, "manifest.json"), JSON.stringify(manifest, null, minify ? 0 : 2));
 
   // Firefox add-on review wants the real source next to the (minified) bundle
   if (target === "firefox" && process.env.FIREFOX_FOR_REVIEW === "1") {

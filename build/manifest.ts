@@ -18,6 +18,7 @@ export const SOCIAL_SITES = [
 export const BUNDLES = {
   youtube: ["controls.css"],
   x: ["style.css"],
+  // Its stylesheets are made from the control registry, one per site.
   social: [],
   excalidraw: ["style.css"],
   twitch: ["style.css"],
@@ -51,9 +52,14 @@ export function createManifest(target: Target, extraContentScripts: object[] = [
     sites.flatMap((site) => SITE_HOSTS[site].map((host) => `*://${host}/*`));
 
   // CSS comes from the manifest so it applies before first paint and needs no script cleanup.
-  const contentScript = (bundle: keyof typeof BUNDLES, matches: string[], run_at: string) => ({
+  const contentScript = (
+    bundle: keyof typeof BUNDLES,
+    matches: string[],
+    run_at: string,
+    css: readonly string[] = BUNDLES[bundle],
+  ) => ({
     matches,
-    ...(BUNDLES[bundle].length && { css: BUNDLES[bundle].map((css) => `sites/${bundle}/${css}`) }),
+    ...(css.length && { css: css.map((file) => `sites/${bundle}/${file}`) }),
     js: [`sites/${bundle}/content.js`],
     run_at,
   });
@@ -123,7 +129,10 @@ export function createManifest(target: Target, extraContentScripts: object[] = [
     content_scripts: [
       // Every frame, so embedded players on other sites get the YouTube controls too.
       { ...contentScript("youtube", patterns("youtube"), "document_start"), all_frames: true },
-      contentScript("social", patterns(...SOCIAL_SITES), "document_start"),
+      // One entry each, so a page only gets its own site's rules (made by build.ts).
+      ...SOCIAL_SITES.map((site) =>
+        contentScript("social", patterns(site), "document_start", [`${site}.css`]),
+      ),
       contentScript("x", patterns("x"), "document_end"),
       contentScript("excalidraw", patterns("excalidraw"), "document_start"),
       contentScript("twitch", patterns("twitch"), "document_idle"),

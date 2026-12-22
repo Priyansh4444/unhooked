@@ -31,7 +31,9 @@ export const cssEscape = (value: string): string =>
     ? CSS.escape(value)
     : value.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
 
-const attr = (name: string, value: string) => `[${name}="${value.replace(/["\\]/g, "\\$&")}"]`;
+/** A line break would end the string and break the selector, so it's written as an escape. */
+export const attr = (name: string, value: string): string =>
+  `[${name}="${value.replace(/["\\]/g, "\\$&").replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"]`;
 
 /** One element's own part of a selector, without position. */
 export function stepFor(el: Element): string {

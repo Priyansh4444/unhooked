@@ -30,7 +30,7 @@ Chrome, Brave, Edge, Helium and other Chromium browsers, and Firefox</p>
 
 ## Install
 
-It isn't in the stores yet. Download the zip for your browser from the [latest release](https://github.com/Priyansh4444/unhooked/releases/latest), or build it yourself:
+Install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/unhooked/) or the [Chrome Web Store](https://chromewebstore.google.com/detail/dciagfnblgmghbdcdhkmkckopdeadboc) (new versions can take a while to pass Chrome's review). Or download the zip for your browser from the [latest release](https://github.com/Priyansh4444/unhooked/releases/latest), or build it yourself:
 
 ```sh
 bun install
@@ -150,7 +150,7 @@ The numbers, and how to reproduce them, are in [docs/PERFORMANCE.md](docs/PERFOR
 
 There is no account, server or analytics. Your settings and history stay in your browser. The full policy is in [PRIVACY.md](PRIVACY.md).
 
-Network use comes from two features. With **Count channels and posts** on, each channel's or account's picture is fetched once (and at most every two weeks after, and dropped once the account hasn't come up for 60 days) from the site's own image server, yt3.ggpht.com, yt3.googleusercontent.com, pbs.twimg.com or static-cdn.jtvnw.net, without cookies, and kept as a picture. **Twitch link pills** look up links that appear in chat, while pills are on (oEmbed endpoints on youtube.com, reddit.com, vimeo.com, open.spotify.com and publish.x.com, X's embed service on cdn.syndication.twimg.com, the GitHub API, and pages on x.com, github.com, imgur.com and lakebed.app; pictures load from i.ytimg.com and pbs.twimg.com, and each link's site icon from icons.duckduckgo.com, which gets the domain and nothing else, and playing a preview loads youtube-nocookie.com's player or a video from video.twimg.com). Nothing is sent to us. Turn pills off to stop them.
+Network use comes from two features. With **Count channels and posts** on, each channel's or account's picture is fetched once (and at most every two weeks after, and dropped once the account hasn't come up for 60 days) from the site's own image server, yt3.ggpht.com, yt3.googleusercontent.com, pbs.twimg.com or static-cdn.jtvnw.net, without cookies, and kept as a picture. **Twitch link pills** look up links that appear in chat, while pills are on (oEmbed endpoints on youtube.com, reddit.com, vimeo.com, open.spotify.com and publish.x.com, X's embed service on cdn.syndication.twimg.com, the GitHub API, and pages on x.com, github.com, imgur.com and lakebed.app; the pictures those answers name load from wherever they're kept, such as i.ytimg.com and pbs.twimg.com, and each link's site icon from icons.duckduckgo.com, which gets the domain and nothing else, and playing a preview loads youtube-nocookie.com's player or a video from video.twimg.com). Nothing is sent to us. Turn pills off to stop them.
 
 | Permission | Why |
 | :-- | :-- |

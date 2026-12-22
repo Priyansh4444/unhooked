@@ -26,11 +26,14 @@ describe("site boundaries", () => {
       for (const host of Object.values(SITE_HOSTS).flat()) {
         expect(permissions.some((pattern) => pattern.includes(`://${host}/`))).toBe(true);
       }
-      const social = manifest.content_scripts.find((script: any) =>
+      const social = manifest.content_scripts.filter((script: any) =>
         script.js.includes("sites/social/content.js"),
       );
-      expect(social.matches.sort()).toEqual(
-        SOCIAL_SITES.flatMap((id) => SITE_HOSTS[id].map((host) => `*://${host}/*`)).sort(),
+      expect(social.map((script: any) => [script.matches, script.css])).toEqual(
+        SOCIAL_SITES.map((id) => [
+          SITE_HOSTS[id].map((host) => `*://${host}/*`),
+          [`sites/social/${id}.css`],
+        ]),
       );
       const youtube = manifest.content_scripts.find((script: any) =>
         script.js.includes("sites/youtube/content.js"),

@@ -29,7 +29,7 @@ const ALL = [
 const tests = only.length ? only : ALL;
 
 await buildExtension({
-  target: browser,
+  target: browser === "firefox" ? "firefox" : "chrome",
   outdir: `dist-test-${browser}`,
   minify: process.env.MINIFY === "1",
   e2e: true,

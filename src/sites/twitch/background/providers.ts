@@ -25,7 +25,7 @@ import { ext } from "../../../shared/ext-api.ts";
 import { STORAGE_KEYS } from "../../../shared/settings.ts";
 import { LOOKUP_HOSTS, SITE_HOSTS } from "../../hosts.ts";
 import { fetchHtml, fetchJson, fetchStatus } from "./http.ts";
-import { decodeEntities, parseOpenGraph } from "./og.ts";
+import { decodeEntities, parseOpenGraph, tagsIn } from "./og.ts";
 
 type Provider = (link: ClassifiedLink, base: LinkMeta) => Promise<LinkMeta>;
 
@@ -494,9 +494,9 @@ const PROVIDERS: Partial<Record<LinkKind, Provider>> = {
 
 /** Where a page's refresh tag sends a browser. Any other `url=` on a page is just part of it. */
 export const refreshTarget = (html: string): string | undefined =>
-  html
-    .match(/<meta\b[^>]*\bhttp-equiv=["']?refresh\b[^>]*>/i)?.[0]
-    .match(/\burl=([^"'>\s]+)/i)?.[1];
+  tagsIn(html, "meta")
+    .find(({ tag }) => /\bhttp-equiv=["']?refresh\b/i.test(tag))
+    ?.tag.match(/\burl=([^"'>\s]+)/i)?.[1];
 
 /** X's link shortener says where it goes in the page it returns to a browser. */
 async function unshorten(url: string): Promise<ClassifiedLink | null> {
@@ -508,6 +508,7 @@ async function unshorten(url: string): Promise<ClassifiedLink | null> {
 /** Look a link up. Kinds without a provider fall back to Open Graph (where permitted). */
 export async function lookUp(link: ClassifiedLink, base: LinkMeta): Promise<LinkMeta> {
   const target = link.hostname === "t.co" ? await unshorten(link.url) : null;
-  if (target) return lookUp(target, fallbackMeta(target));
+  // Once: a short link that leads to another isn't followed from one to the next.
+  if (target) return (PROVIDERS[target.kind] ?? openGraph)(target, fallbackMeta(target));
   return (PROVIDERS[link.kind] ?? openGraph)(link, base);
 }

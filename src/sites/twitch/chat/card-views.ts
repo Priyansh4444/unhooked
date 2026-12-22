@@ -1,7 +1,7 @@
 /** What goes inside the hover card, per kind of link. Pure DOM building; hovercard.ts owns the rest. */
 
 import { ext } from "../../../shared/ext-api.ts";
-import type { LinkMeta } from "../links.ts";
+import { isPublicHost, tryParseUrl, type LinkMeta } from "../links.ts";
 import { TWITCH_ACTIONS } from "../protocol.ts";
 import { ICON_PLAY } from "./icons.ts";
 import { fillGlyph } from "./site-glyph.ts";
@@ -27,7 +27,14 @@ const hostOf = (url: string): string => {
   }
 };
 
-const isHttp = (value?: string): value is string => Boolean(value && /^https?:\/\//i.test(value));
+/**
+ * A picture or video a card may load. A linked page names its own, and it could name an address on
+ * the reader's network, which the browser would then ask for from here.
+ */
+const isShowable = (value?: string): value is string => {
+  const url = value ? tryParseUrl(value) : null;
+  return url?.protocol === "https:" && isPublicHost(url.hostname);
+};
 
 // ---- building blocks -------------------------------------------------------------------------
 
@@ -42,7 +49,7 @@ function image(src: string, onError?: () => void): HTMLImageElement {
 }
 
 function avatar(src?: string): HTMLElement | null {
-  if (!isHttp(src)) return null;
+  if (!isShowable(src)) return null;
   const img = image(src, () => img.remove());
   img.className = "uh-hovercard__avatar";
   return img;
@@ -100,7 +107,7 @@ function playButton(label: string, onPlay: () => void): HTMLButtonElement {
 function videoMedia(meta: LinkMeta): HTMLElement | null {
   const small = meta.youtubeId && `https://i.ytimg.com/vi/${meta.youtubeId}/hqdefault.jpg`;
   const known = meta.image ?? small;
-  if (!isHttp(known || undefined) || !meta.youtubeId) return null;
+  if (!isShowable(known || undefined) || !meta.youtubeId) return null;
   const id = meta.youtubeId;
 
   const media = h("div", "uh-hovercard__media uh-hovercard__media--video");
@@ -130,7 +137,7 @@ function videoMedia(meta: LinkMeta): HTMLElement | null {
 }
 
 function pictureMedia(meta: LinkMeta): HTMLElement | null {
-  if (!isHttp(meta.image)) return null;
+  if (!isShowable(meta.image)) return null;
   const media = h("div", "uh-hovercard__media");
   media.append(image(meta.image, () => media.remove()));
   return media;
@@ -138,7 +145,7 @@ function pictureMedia(meta: LinkMeta): HTMLElement | null {
 
 /** An X post's video, played right there on a click, or its pictures. */
 function postMedia(meta: LinkMeta): HTMLElement | null {
-  if (meta.video && isHttp(meta.video.src) && isHttp(meta.video.poster)) {
+  if (meta.video && isShowable(meta.video.src) && isShowable(meta.video.poster)) {
     const { poster, src } = meta.video;
     const media = h("div", "uh-hovercard__media uh-hovercard__media--post");
     media.append(
@@ -155,7 +162,7 @@ function postMedia(meta: LinkMeta): HTMLElement | null {
     );
     return media;
   }
-  const photos = (meta.photos ?? []).filter(isHttp);
+  const photos = (meta.photos ?? []).filter(isShowable);
   if (!photos.length) return null;
   const grid = h("div", `uh-hovercard__photos uh-hovercard__photos--${photos.length}`);
   for (const photo of photos) {

@@ -1,23 +1,6 @@
 /* Unhooked's X layout. Everything is gated on classes that sites/x/content.ts sets on <html>. */
 
 /* ============================================================================
- * Base Transitions (always applied for smooth enable/disable)
- * ============================================================================ */
-
-[data-testid="primaryColumn"],
-[data-testid="sidebarColumn"],
-[data-testid="chat-drawer-root"],
-[data-testid="GrokDrawer"],
-header[role="banner"],
-article {
-  transition:
-    opacity 200ms ease,
-    transform 200ms ease,
-    width 200ms ease,
-    max-width 200ms ease;
-}
-
-/* ============================================================================
  * Center the timeline in the space beside the navigation. X sizes this chain for its
  * nav + 600px + sidebar layout, so each level gives that up. The column shrinks to leave the
  * sidebar room when there is one.

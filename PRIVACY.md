@@ -29,7 +29,7 @@ Two features talk to anything outside your browser.
 
 - oEmbed endpoints on youtube.com, reddit.com, vimeo.com, open.spotify.com and publish.x.com;
 - X's embed service on cdn.syndication.twimg.com, the GitHub API, and pages on x.com, github.com, imgur.com and lakebed.app;
-- pictures from i.ytimg.com and pbs.twimg.com, and each link's site icon from icons.duckduckgo.com, which gets the link's domain and nothing else;
+- the pictures those answers name, from wherever they're kept: i.ytimg.com and pbs.twimg.com for YouTube and X, and otherwise the image servers of Reddit, GitHub, Vimeo, Spotify and Imgur, or the address a linked page gives for its picture (never one on your own network); and each link's site icon from icons.duckduckgo.com, which gets the link's domain and nothing else;
 - when you play a preview, youtube-nocookie.com's player or a video from video.twimg.com;
 - if you allow previews of any link: the linked page itself, when you point at it.
 

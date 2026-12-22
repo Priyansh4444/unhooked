@@ -180,9 +180,11 @@ async function takeSeen(report: SeenReport, tab: chrome.tabs.Tab): Promise<void>
 }
 
 export async function frontTab(): Promise<FrontTab | null> {
-  const window = await ext.windows.getLastFocused({ populate: true }).catch(() => null);
-  const tab = window?.tabs?.find((candidate) => candidate.active);
-  if (!window || !tab) return null;
+  // The one tab, not `populate: true`, which copies every tab in the window on each event.
+  const window = await ext.windows.getLastFocused().catch(() => null);
+  if (window?.id === undefined) return null;
+  const [tab] = await ext.tabs.query({ active: true, windowId: window.id }).catch(() => []);
+  if (!tab) return null;
   return {
     id: tab.id,
     url: tab.url,

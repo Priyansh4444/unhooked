@@ -4,7 +4,7 @@
  * rather than the popup, because a popup closes when a file dialog opens.
  */
 import { ext } from "../../shared/ext-api.ts";
-import type { RawStorage } from "../../shared/preferences.ts";
+import type { RawStorage } from "../../shared/switches.ts";
 import {
   describeSummary,
   fileName,

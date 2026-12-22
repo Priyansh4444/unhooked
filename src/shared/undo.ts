@@ -1,6 +1,6 @@
 /** Taking back a storage write: remember what its keys held, and put exactly that back. */
 import { ext } from "./ext-api.ts";
-import type { RawStorage } from "./preferences.ts";
+import type { RawStorage } from "./switches.ts";
 
 export const snapshot = (raw: RawStorage, patch: RawStorage): RawStorage =>
   Object.fromEntries(Object.keys(patch).map((key) => [key, raw[key]]));
