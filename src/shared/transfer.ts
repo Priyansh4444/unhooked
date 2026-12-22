@@ -7,14 +7,11 @@
  * paused, the Twitch link log, and account names read from the sites.
  */
 import { SITE_IDS, originPattern } from "../sites/hosts.ts";
-import { controlSiteById } from "../sites/registry.ts";
-import {
-  customKey,
-  customRules,
-  isSitePath,
-  type CustomRule,
-  type RawStorage,
-} from "./preferences.ts";
+import { isControlSite } from "../sites/routes.ts";
+import { FEATURE_IDS } from "../sites/tables.ts";
+import { isSitePath } from "./redirect.ts";
+import { customKey, customRules, type CustomRule } from "./removals.ts";
+import type { RawStorage } from "./switches.ts";
 import { STORAGE_KEYS as K } from "./settings.ts";
 
 export const FILE_FORMAT = "unhooked-settings";
@@ -50,11 +47,9 @@ const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 function validSiteValue(key: string, value: unknown): boolean {
   const [, siteId = "", name = ""] = SITE_KEY.exec(key) ?? [];
-  const site = controlSiteById(siteId);
-  if (!site) return false;
+  if (!isControlSite(siteId)) return false;
   if (name === "redirectTo") return typeof value === "string" && isSitePath(value);
-  const known =
-    name === "enabled" || name === "redirect" || site.features.some((f) => f.id === name);
+  const known = name === "enabled" || name === "redirect" || FEATURE_IDS[siteId].includes(name);
   return known && isBool(value);
 }
 
@@ -85,7 +80,9 @@ export function transferable(raw: RawStorage): RawStorage {
       const siteId = key.slice(CUSTOM_PREFIX.length);
       const rules = validWandSite(siteId) ? cleanRules(raw, siteId) : [];
       if (rules.length) out[key] = rules;
-    } else if (key in FIXED_KEYS ? FIXED_KEYS[key]!(value) : validSiteValue(key, value)) {
+    } else if (
+      Object.hasOwn(FIXED_KEYS, key) ? FIXED_KEYS[key]!(value) : validSiteValue(key, value)
+    ) {
       out[key] = value;
     }
   }

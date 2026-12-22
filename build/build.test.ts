@@ -16,6 +16,8 @@ describe("production build", () => {
       for (const bundle of Object.keys(BUNDLES)) {
         const code = await readFile(join(outdir, "sites", bundle, "content.js"), "utf8");
         expect(code.startsWith("(()=>{")).toBe(true);
+        // A label only the popup shows: the whole control registry has come along with an import.
+        expect(code, bundle).not.toContain("Hide sidebar distractions");
       }
       const manifest = JSON.parse(await readFile(join(outdir, "manifest.json"), "utf8"));
       for (const script of manifest.content_scripts)

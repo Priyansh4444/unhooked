@@ -17,7 +17,7 @@ bun run package
 
 ## Validate before submitting
 
-Check each supported site in a signed-in browser: home, profiles, direct posts, search, messages, newly loaded posts, SPA navigation, pause and resume, turning a site off, presets, and popup keyboard navigation. Check focus mode on YouTube (watch page, theater, leaving theater, Home), X and Excalidraw, with both **This tab** and **All tabs** memory, and the badge. Check Twitch pills and preview cards in a live chat. Stubbed e2e pages do not establish signed-in coverage.
+Check each supported site in a signed-in browser: home, profiles, direct posts, search, messages, newly loaded posts, SPA navigation, pause and resume, turning a site off, presets, and popup keyboard navigation. Check **Fill the window** on YouTube, and film mode and the film button on X. Check Twitch pills and preview cards in a live chat. Stubbed e2e pages do not establish signed-in coverage.
 
 The listing should present Unhooked as an independent Unhook-style extension, keep the upstream MIT attribution, and not imply affiliation with the commercial Unhook product or any supported site. Use screenshots of the real popup.
 

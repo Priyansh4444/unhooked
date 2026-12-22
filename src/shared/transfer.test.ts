@@ -12,6 +12,11 @@ import {
 const rule = (selector: string, label = selector) => ({ selector, label, at: 1 });
 
 describe("what travels in a settings file", () => {
+  it("ignores keys that only look known because every object has them", () => {
+    const file = `{"toString":true,"constructor":true,"__proto__":true,"unhooked.site.constructor.enabled":true,"unhooked.site.constructor.hideX":true,"unhooked.site.x.hideGrok":true}`;
+    expect(transferable(JSON.parse(file))).toEqual({ "unhooked.site.x.hideGrok": true });
+  });
+
   it("keeps choices and leaves out what belongs to this browser", () => {
     const out = transferable({
       "unhooked.site.x.hideHomeFeed": true,

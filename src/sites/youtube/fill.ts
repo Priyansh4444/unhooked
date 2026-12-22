@@ -6,9 +6,9 @@
  */
 import { ext } from "../../shared/ext-api.ts";
 import { isEditableTarget } from "../../shared/keys.ts";
-import { preferenceKey } from "../../shared/preferences.ts";
+import { keyOf } from "../../shared/switches.ts";
 
-const STORAGE_KEY = preferenceKey("youtube", "fillTheater");
+const STORAGE_KEY = keyOf("youtube", "fillTheater");
 const TAB_KEY = "unhooked.fill";
 const FILL_CLASS = "uh-fill-theater";
 const WATCH = "ytd-watch-flexy:not([hidden]), ytd-watch-grid:not([hidden])";

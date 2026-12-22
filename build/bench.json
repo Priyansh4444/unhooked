@@ -5,22 +5,22 @@
     "listeners": 0
   },
   "Busy X timeline": {
-    "calls": 11387,
-    "nodes": 404,
-    "listeners": 103
+    "calls": 322,
+    "nodes": 407,
+    "listeners": 26
   },
   "Busy Twitch chat": {
-    "calls": 2244,
+    "calls": 1712,
     "nodes": 122,
     "listeners": 11
   },
   "YouTube watch page": {
-    "calls": 4532,
+    "calls": 278,
     "nodes": 6,
     "listeners": 24
   },
   "Long YouTube page, controls off": {
-    "calls": 4491,
+    "calls": 236,
     "nodes": 6,
     "listeners": 24
   }

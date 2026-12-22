@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { runPageController, type PageEnv } from "./page-runtime.ts";
-import type { RawStorage } from "./preferences.ts";
+import type { RawStorage } from "./switches.ts";
 
 type Listener = (...args: any[]) => void;
 
@@ -20,7 +20,10 @@ function harness(href = "https://x.com/home") {
   let nextId = 0;
 
   class FakeObserver {
-    constructor(public callback: Listener) {}
+    callback: Listener;
+    constructor(callback: Listener) {
+      this.callback = callback;
+    }
     observe() {
       observers.add(this);
     }

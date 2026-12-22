@@ -2,8 +2,7 @@
  * The page selectors behind each YouTube option, read from controls.css itself so a preview of
  * "what this hides" can never drift from what actually gets hidden.
  */
-import controlsCss from "./controls.css" with { type: "text" };
-import { OPTION_CLASSES, type YouTubeOptionKey } from "./options.ts";
+import { OPTION_CLASSES } from "./options.ts";
 
 export interface OptionSelector {
   /** Other <html> classes the rule needs (uh-mobile, uh-embed). */
@@ -37,7 +36,7 @@ export function parseOptionSelectors(css: string): Map<string, OptionSelector[]>
     const head = rule.split("{")[0];
     if (!head) continue;
     for (const raw of splitTopLevel(head.replace(/\s+/g, " "))) {
-      const match = /^html:not\(\.uh-extension-disabled\)((?:\.uh-[a-z-]+)+)\s+(.+)$/.exec(raw);
+      const match = /^html((?:\.uh-[a-z-]+)+)\s+(.+)$/.exec(raw);
       if (!match) continue;
       const classes = match[1]!.split(".").filter(Boolean);
       const option = classes.find((c) => optionClasses.has(c));
@@ -48,15 +47,3 @@ export function parseOptionSelectors(css: string): Map<string, OptionSelector[]>
   }
   return byClass;
 }
-
-let parsed: Map<string, OptionSelector[]> | null = null;
-
-/** Selectors that apply on this page for one option (given the <html> classes present). */
-export function selectorsForOption(key: YouTubeOptionKey, html: Element): string[] {
-  parsed ??= parseOptionSelectors(controlsCss);
-  return (parsed.get(OPTION_CLASSES[key]) ?? [])
-    .filter((entry) => entry.requires.every((c) => html.classList.contains(c)))
-    .map((entry) => entry.selector);
-}
-
-export { controlsCss };

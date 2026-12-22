@@ -4,6 +4,7 @@
  * changed, because the observer below re-runs it after every page-made change to <html>.
  */
 import { ext } from "./ext-api.ts";
+import { STORAGE_KEYS } from "./settings.ts";
 import { mergeChanges, type RawStorage } from "./switches.ts";
 
 type Changes = Record<string, { newValue?: unknown }>;
@@ -27,6 +28,7 @@ export interface PageEnv {
 }
 
 export interface PageHooks {
+  /** `raw` is a new object whenever a setting changed, and the same one when only the page did. */
   render(raw: RawStorage, html: HTMLElement): void;
   /** Extra document events after which the page may need re-rendering. */
   documentEvents?: readonly string[];
@@ -76,7 +78,9 @@ export function runPageController(hooks: PageHooks, env: PageEnv = browserEnv())
 
   const changed = (changes: Changes, area: string): void => {
     if (area !== "local") return;
-    if (loaded) mergeChanges(raw, changes);
+    // Twitch's link log is written as chat goes by, and no page is drawn from it.
+    if (Object.keys(changes).every((key) => key === STORAGE_KEYS.TWITCH_URL_LOG)) return;
+    if (loaded) raw = mergeChanges({ ...raw }, changes);
     // Keep removal tombstones until the initial storage read returns.
     else for (const [key, change] of Object.entries(changes)) pending[key] = change.newValue;
     render();

@@ -28,9 +28,11 @@ const NOT_A_CHANNEL = new Set(
 );
 
 export function getChannelSlug(pathname: string = location.pathname): string {
-  const slug = (pathname.match(/\/popout\/(\w{2,25})\/chat/i) ??
+  const slug = (
+    pathname.match(/\/popout\/(\w{2,25})\/chat/i) ??
     pathname.match(/\/moderator\/(\w{2,25})/i) ??
-    pathname.match(/^\/(\w{2,25})(?:\/|$)/))?.[1]?.toLowerCase();
+    pathname.match(/^\/(\w{2,25})(?:\/|$)/)
+  )?.[1]?.toLowerCase();
   return slug && !NOT_A_CHANNEL.has(slug) ? slug : "unknown";
 }
 

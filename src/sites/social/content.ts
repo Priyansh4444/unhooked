@@ -1,17 +1,18 @@
 /**
- * Hide controls for X, Reddit, Instagram, TikTok, Facebook, LinkedIn and Threads. The rules are
- * one generated stylesheet gated on <html> state, so newly rendered posts are covered by CSS
- * and turning a control off restores the page without touching its nodes.
+ * Hide controls for X, Reddit, Instagram, TikTok, Facebook, LinkedIn and Threads. The rules are a
+ * stylesheet per site, made from the control registry at build time and attached by the manifest,
+ * so they're ready before the page is. This only sets the state on <html> that turns them on:
+ * newly rendered posts are covered by CSS, and turning a control off touches no nodes.
  */
 import { runPageController } from "../../shared/page-runtime.ts";
-import { resolveSettings } from "../../shared/preferences.ts";
-import { compileSiteCss, controlSiteForHost, featureClass } from "../registry.ts";
+import { isPaused, keyOf, siteSwitchOn, type RawStorage } from "../../shared/switches.ts";
+import { siteForHost } from "../hosts.ts";
+import { classify, featureClass, isControlSite } from "../routes.ts";
+import { FEATURE_IDS } from "../tables.ts";
 
-const site = controlSiteForHost(location.hostname);
+const site = siteForHost(location.hostname);
 
-if (site && site.id !== "youtube") {
-  const css = compileSiteCss(site);
-  let style: HTMLStyleElement | null = null;
+if (site && isControlSite(site)) {
   const setAttribute = (html: HTMLElement, name: string, value: string): void => {
     if (html.getAttribute(name) !== value) html.setAttribute(name, value);
   };
@@ -24,24 +25,22 @@ if (site && site.id !== "youtube") {
   };
   addEventListener("play", (event) => pauseHidden(event.target as Element), true);
 
+  const controls = FEATURE_IDS[site].map(
+    (id) => [featureClass(site, id), keyOf(site, id)] as const,
+  );
+  let read: RawStorage | undefined;
+  let on = false;
+
   runPageController({
     render(raw, html) {
-      if (!style) {
-        style = document.createElement("style");
-        style.id = "unhooked-social-rules";
-        style.textContent = css;
+      if (raw !== read) {
+        read = raw;
+        on = !isPaused(raw) && siteSwitchOn(raw, site);
       }
-      if (!style.isConnected) html.appendChild(style);
-      setAttribute(html, "data-uh-site", site.id);
-      setAttribute(html, "data-uh-route", site.classify(new URL(location.href)));
-      const state = resolveSettings(raw, site);
-      for (const feature of site.features) {
-        html.classList.toggle(
-          featureClass(site.id, feature.id),
-          !state.paused && state.enabled && Boolean(state.features[feature.id]),
-        );
-      }
-      for (const video of document.querySelectorAll("video")) pauseHidden(video);
+      setAttribute(html, "data-uh-site", site);
+      setAttribute(html, "data-uh-route", classify(site, new URL(location.href)));
+      for (const [name, key] of controls) html.classList.toggle(name, on && raw[key] === true);
+      for (const video of document.getElementsByTagName("video")) pauseHidden(video);
     },
   });
 }

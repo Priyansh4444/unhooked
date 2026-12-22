@@ -46,7 +46,7 @@ for (const f of fixtures) {
   await visible(page, "#unrelated", true, `${f.id}: unrelated content stays`);
 
   await page.evaluate(() => {
-    const clone = document.querySelector("#feed").cloneNode(true);
+    const clone = /** @type {Element} */ (document.querySelector("#feed").cloneNode(true));
     clone.id = "late-post";
     document.querySelector("#feed").after(clone);
   });
@@ -66,7 +66,7 @@ for (const f of fixtures) {
   // Site frameworks may reset <html> classes or drop unknown nodes during hydration.
   await page.evaluate(() => {
     document.documentElement.className = "";
-    document.getElementById("unhooked-social-rules").remove();
+    for (const style of document.querySelectorAll("html > style")) style.remove();
   });
   await visible(page, "#feed", false, `${f.id}: page-cleared state is restored`);
 

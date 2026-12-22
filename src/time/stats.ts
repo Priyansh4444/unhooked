@@ -1,6 +1,6 @@
 /** Turns the stored days into what the page and the share card show. Pure, so it is unit-tested. */
 import { SITE_HOSTS } from "../sites/hosts.ts";
-import { CONTROL_SITES } from "../sites/registry.ts";
+import { FEEDS } from "../sites/routes.ts";
 import type { DayRecord } from "./store.ts";
 import {
   MIN_SESSION_SECONDS,
@@ -170,7 +170,9 @@ export function joinSessions(sessions: Session[]): Session[] {
   return joined;
 }
 
-const FEED_HOSTS = new Set<string>(CONTROL_SITES.map((site) => siteKey(SITE_HOSTS[site.id][0])));
+const FEED_HOSTS = new Set<string>(
+  (Object.keys(FEEDS) as (keyof typeof FEEDS)[]).map((site) => siteKey(SITE_HOSTS[site][0])),
+);
 export const isFeedHost = (host: string): boolean => FEED_HOSTS.has(host);
 
 const DAY_MS = 86_400_000;

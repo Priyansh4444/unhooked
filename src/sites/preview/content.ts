@@ -5,12 +5,15 @@
  */
 import { ext } from "../../shared/ext-api.ts";
 import { escapeHtml, Overlay } from "../../shared/overlay.ts";
-import { customKey, customRules, type RawStorage } from "../../shared/preferences.ts";
+import { customKey, customRules } from "../../shared/removals.ts";
+import type { RawStorage } from "../../shared/switches.ts";
 import { PREVIEW_ACTION, type PreviewRequest } from "../custom/protocol.ts";
 import { wandSiteFor } from "../hosts.ts";
-import { controlSiteById, featureClass } from "../registry.ts";
+import { featureClass, type Route } from "../routes.ts";
+import { coverage } from "../tables.macro.ts" with { type: "macro" };
 import { OPTION_CLASSES, type YouTubeOptionKey } from "../youtube/options.ts";
-import { selectorsForOption } from "../youtube/selectors.ts";
+
+const COVERAGE = coverage();
 
 const siteId = wandSiteFor(location.hostname);
 const registry = globalThis as { __unhookedPreview?: boolean };
@@ -29,11 +32,13 @@ if (window.top === window && !registry.__unhookedPreview) {
 
   const featureSelectors = (id: string): string[] => {
     const html = document.documentElement;
-    if (siteId === "youtube") return selectorsForOption(id as YouTubeOptionKey, html);
-    const route = html.dataset.uhRoute ?? "other";
-    const feature = controlSiteById(siteId)?.features.find((f) => f.id === id);
-    return (feature?.rules ?? [])
-      .filter((rule) => rule.routes.includes("*") || rule.routes.includes(route as never))
+    const route = (html.dataset.uhRoute ?? "other") as Route;
+    return (COVERAGE[siteId]?.[id] ?? [])
+      .filter(({ routes, needs }) =>
+        routes
+          ? routes.includes("*") || routes.includes(route)
+          : (needs ?? []).every((name) => html.classList.contains(name)),
+      )
       .flatMap((rule) => rule.selectors);
   };
 

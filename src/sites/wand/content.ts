@@ -12,7 +12,7 @@
  */
 import { ext } from "../../shared/ext-api.ts";
 import { escapeHtml, Overlay } from "../../shared/overlay.ts";
-import { customKey, customRules, type CustomRule } from "../../shared/preferences.ts";
+import { customKey, customRules, type CustomRule } from "../../shared/removals.ts";
 import { describe, meaningfulTarget, selectorsFor } from "../../shared/selector.ts";
 import { wandSiteFor } from "../hosts.ts";
 

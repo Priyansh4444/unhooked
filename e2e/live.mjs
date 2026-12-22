@@ -8,14 +8,14 @@
 // those elements are gone. "no match" means the part isn't on that page right now, or the site
 // changed its markup (check the screenshot); "STILL VISIBLE" means hiding is broken.
 // Screenshots and report.json land in e2e/shots/live/.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildExtension } from "../build.ts";
 import { featurePatch } from "../src/shared/preferences.ts";
 import { CONTROL_SITES } from "../src/sites/registry.ts";
 import { OPTION_CLASSES } from "../src/sites/youtube/options.ts";
-import { parseOptionSelectors, controlsCss } from "../src/sites/youtube/selectors.ts";
+import { parseOptionSelectors } from "../src/sites/youtube/selectors.ts";
 
 process.env.LIVE_PROFILE ??= join(homedir(), ".cache", "unhooked-live-profile");
 process.env.EXT ??= "dist-test-chrome";
@@ -45,7 +45,9 @@ const PAGES = {
   threads: ["https://www.threads.com/"],
 };
 const only = process.argv.slice(2);
-const youtubeSelectors = parseOptionSelectors(controlsCss);
+const youtubeSelectors = parseOptionSelectors(
+  await readFile("src/sites/youtube/controls.css", "utf8"),
+);
 const out = join("e2e", "shots", "live");
 await mkdir(out, { recursive: true });
 

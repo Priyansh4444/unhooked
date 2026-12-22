@@ -1,6 +1,6 @@
 {
   "name": "unhooked",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,7 @@
     "package:firefox:review": "NODE_ENV=production FIREFOX_FOR_REVIEW=1 bun scripts/package.ts firefox",
     "icons": "bun scripts/create-icons.ts",
     "test": "bun test src build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "lint": "oxlint -c .oxlintrc.json build.ts build src e2e scripts",
     "format": "oxfmt -c .oxfmtrc.json --write build.ts build src e2e scripts package.json",
     "format:check": "oxfmt -c .oxfmtrc.json --check build.ts build src e2e scripts package.json",
@@ -27,15 +27,14 @@
     "e2e:firefox": "bun e2e/run.mjs firefox"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.11",
+    "@types/bun": "^1.5.0",
     "@types/chrome": "0.1.38",
-    "@types/firefox-webext-browser": "^143.0.0",
-    "fflate": "^0.8.3",
-    "oxfmt": "^0.42.0",
-    "oxlint": "^1.57.0",
-    "puppeteer-core": "^25.12.0",
-    "terser": "^5.51.2",
-    "typescript": "^6.0.2"
+    "@types/firefox-webext-browser": "^143.0.1",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "puppeteer-core": "^25.19.0",
+    "terser": "^5.51.4",
+    "typescript": "^6.0.3"
   },
   "packageManager": "bun@1.4.4"
 }

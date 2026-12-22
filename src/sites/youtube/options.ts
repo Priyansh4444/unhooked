@@ -3,6 +3,9 @@
  * `extensionDisabled` is the legacy master switch from the upstream Unhook-style extension.
  */
 
+import { STORAGE_KEYS } from "../../shared/settings.ts";
+import { bool, isPaused, keyOf, siteSwitchOn, type RawStorage } from "../../shared/switches.ts";
+
 export const YOUTUBE_OPTION_KEYS = [
   "hideHomeFeed",
   "hideRelatedSidebar",
@@ -80,6 +83,15 @@ export function mergeLegacyOptions(stored: unknown): YouTubeOptions {
     if (typeof legacy[key] === "boolean") base[key] = legacy[key];
   }
   return base;
+}
+
+/** Missing keys fall back to the legacy `unhookedOptions` object; explicit values win. */
+export function youTubeOptions(raw: RawStorage): YouTubeOptions {
+  const options = mergeLegacyOptions(raw[STORAGE_KEYS.LEGACY_YOUTUBE_OPTIONS]);
+  for (const key of YOUTUBE_OPTION_KEYS)
+    options[key] = bool(raw[keyOf("youtube", key)], options[key]);
+  options.extensionDisabled = isPaused(raw) || !siteSwitchOn(raw, "youtube");
+  return options;
 }
 
 interface ClassTarget {

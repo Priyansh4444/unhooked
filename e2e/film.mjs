@@ -426,7 +426,7 @@ const look = await other.$eval("#lookalike", (el) => {
   const r = el.getBoundingClientRect();
   return [r.left + 5, r.top + 5];
 });
-await other.mouse.click(...look);
+await other.mouse.click(look[0], look[1]);
 await sleep(300);
 check("only X's posts are framed", (await other.$("#uh-film-stage")) === null);
 

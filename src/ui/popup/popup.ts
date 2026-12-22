@@ -38,7 +38,7 @@ import { TWITCH_ACTIONS, type ChatUrlEntry } from "../../sites/twitch/protocol.t
 import { PREVIEW_ACTION, type PreviewRequest } from "../../sites/custom/protocol.ts";
 import { restore, snapshot } from "../../shared/undo.ts";
 import { TIME_FLUSH } from "../../time/protocol.ts";
-import { allDays } from "../../time/store.ts";
+import { oneDay } from "../../time/store.ts";
 import { dateKey, formatDuration, siteKey } from "../../time/tracker.ts";
 
 const YOUTUBE_GROUPS: Record<string, string[]> = {
@@ -830,7 +830,7 @@ function bind(): void {
 
 async function loadToday(): Promise<void> {
   await ext.runtime.sendMessage({ action: TIME_FLUSH }).catch(() => {});
-  const record = (await allDays().catch(() => [])).find((day) => day.date === dateKey(Date.now()));
+  const record = await oneDay(dateKey(Date.now())).catch(() => undefined);
   today = Object.fromEntries(
     Object.entries(record?.hosts ?? {}).map(([host, hours]) => [
       host,

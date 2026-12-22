@@ -198,13 +198,7 @@ html.tw-root--theme-light .uh-link-pill {
   background: #0e0e10;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
   color: rgba(255, 255, 255, 0.92);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   line-height: 1.4;
   text-align: left;

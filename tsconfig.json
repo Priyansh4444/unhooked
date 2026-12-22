@@ -19,7 +19,11 @@
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Types can be stripped as they are, so any runtime can run the scripts.
+    "erasableSyntaxOnly": true
   },
-  "exclude": ["node_modules", "dist", "dist-*", "coverage"]
+  "exclude": ["node_modules", "dist", "dist-*", "coverage", "e2e/globals.d.ts"]
 }

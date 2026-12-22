@@ -47,6 +47,21 @@ The background uses about 1 MB while awake. It wakes once a minute only while so
 | Twitch's chat script watched every change to the whole page, and searched it on each one until it found a chat | 121 ms of script per 10 s on a page without chat | None measurable: it checks on a timer |
 | Twitch's hover card blurred what was behind it, repainting with the stream under it on every frame | A blur on every video frame | A solid card |
 
+### December 2026
+
+| Finding | Before | After |
+| :-- | --: | --: |
+| Most scripts carried the whole control registry, through one shared import | 46 KB of script on X, 46 KB on YouTube | 21 KB and 20 KB |
+| The hide rules for X, Reddit and the rest were built as text in each page | Every site's rules in every page | A stylesheet per site, made by the build and attached by the browser |
+| Settings were worked out again on every change to `<html>` | 936 calls on the YouTube bench page | 278 |
+| X's film button re-measured and re-placed itself on every post, four times a second, with a listener each | 2,590 calls, 105 listeners | 319 calls, 26 listeners |
+| Pills in Twitch chat set off their own watcher | 2,263 calls | 1,712 |
+| Every article on X had its width animated, whether or not a layout switch was on | Always | Gone |
+| The popup read every day of history to show today's time | Up to 400 days | One |
+| The time tracker asked for every tab in the window to find the front one | On each event | One tab |
+
+Calls and listeners are from the bench, on the minified build. In paired runs against 1.0.2, the busy X page did 30 ms less work in total and the Twitch one 34 ms less. YouTube's change was within the noise.
+
 ## Where a page's memory goes
 
 On a stubbed x.com page in Chromium 155, the page alone holds 594 KB of script memory and 954 KB with Unhooked. Most of the 360 KB is what any extension that changes a page pays, before a line of its own runs:
@@ -71,14 +86,14 @@ Merging X's three scripts into one would only save part of the last row, so they
 
 ## How small it is
 
-| | Before | After |
-| :-- | --: | --: |
-| Chrome package | 244 KB | 200 KB |
-| Script on X | 7.2 KB | 5.9 KB |
-| Fonts, with their licences | 68 KB | 38 KB |
+| | First | 1.0.2 | Now |
+| :-- | --: | --: | --: |
+| Chrome package | 244 KB | 202 KB | 154 KB |
+| Fonts, with their licences | 68 KB | 38 KB | 29 KB |
 
 - **A second minifier.** Terser runs over Bun's output and takes about 9% off the scripts, and most off the small ones that run on every page.
 - **Fonts hold only what the UI writes.** They're the part of the package that doesn't compress. The handwriting font is only used for a few lowercase notes, so that's all it holds.
+- **A denser zip.** `scripts/package.ts` compresses with libdeflate at its highest level, about 5% smaller than the usual one.
 - **One copy of each icon.** The pages use the icons the manifest ships.
 
 ## How it stays light
@@ -103,4 +118,4 @@ A deliberate slow script and a deliberate costly `:has()` rule both fail these c
 Measure with `bun run bench` before adding anything that runs on every page. In particular:
 
 - Be careful with `:has()` on or near `<html>`: the browser re-checks it as the page changes. Prefer an attribute the site already sets.
-- Importing `shared/preferences.ts` brings the whole control registry into a bundle. `shared/switches.ts` is enough for "is this on?".
+- Importing `sites/registry.ts` or `shared/preferences.ts` brings the whole control registry, 13 KB, into a bundle. Page scripts use `shared/switches.ts`, `shared/redirect.ts`, `shared/removals.ts` and `sites/routes.ts`; `sites/tables.ts` has the control ids. A test fails if one takes the registry.

@@ -1,9 +1,12 @@
 /**
  * Every storage.local key and its default. Hide-control preferences are scalar keys built by
  * shared/preferences.ts (`unhooked.site.<site>.<feature>`), so they are not listed here.
+ *
+ * Plain constants rather than frozen objects, so the minifier writes each value where it's used and
+ * a script carries only the keys it reads.
  */
 
-export const STORAGE_KEYS = Object.freeze({
+export const STORAGE_KEYS = {
   /** Global pause: every page change the extension makes stops until resumed. */
   PAUSED: "unhooked.paused",
   /** Saved YouTube options from the upstream Unhook-style extension (read-only fallback). */
@@ -30,9 +33,9 @@ export const STORAGE_KEYS = Object.freeze({
   TWITCH_HOVER_DELAY_MS: "twitch_hover_delay_ms",
   /** Said yes to previews of any link. Film mode's access to all sites doesn't mean this. */
   TWITCH_LINK_PREVIEWS: "twitch_link_previews",
-});
+} as const;
 
-export const DEFAULTS = Object.freeze({
+export const DEFAULTS = {
   EXCALIDRAW_CANVAS_ONLY: false,
   TIME_TRACKING: true,
   TIME_WHO: false,
@@ -44,7 +47,7 @@ export const DEFAULTS = Object.freeze({
   TWITCH_LINK_PILLS: true,
   TWITCH_URL_LOG_ENABLED: true,
   TWITCH_HOVER_DELAY_MS: 180,
-});
+} as const;
 
 /** Whether channels, accounts and posts seen are counted: time on, and this turned on by choice. */
 export const countsWho = (raw: Record<string, unknown>): boolean =>

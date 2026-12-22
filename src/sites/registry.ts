@@ -1,22 +1,12 @@
 /**
- * Hide controls: trusted, declarative rules per site. Route classifiers are conservative and
- * unknown routes fail open, so profiles, direct posts, search and messages stay reachable.
+ * Hide controls: trusted, declarative rules per site, with the words the popup shows for each.
+ *
+ * Only the popup, the picker and the build import this. It's 13 KB, so a page script takes what it
+ * needs from sites/routes.ts, or a table made from this at build time (sites/tables.ts).
  */
 import { SITE_HOSTS } from "./hosts.ts";
+import { FEEDS, classify, featureClass, type ControlSiteId, type Route } from "./routes.ts";
 import { YOUTUBE_OPTION_KEYS, type YouTubeOptionKey } from "./youtube/options.ts";
-
-/** "*" is for sidebar-only selectors that never cover the page's primary content. */
-export type Route =
-  | "home"
-  | "discovery"
-  | "shorts"
-  | "detail"
-  | "search"
-  | "messages"
-  | "profile"
-  | "live"
-  | "other"
-  | "*";
 
 export interface Feature {
   id: string;
@@ -28,16 +18,6 @@ export interface Feature {
   layout?: boolean;
   rules: { routes: readonly Route[]; selectors: readonly string[] }[];
 }
-
-export type ControlSiteId =
-  | "youtube"
-  | "x"
-  | "reddit"
-  | "instagram"
-  | "tiktok"
-  | "facebook"
-  | "linkedin"
-  | "threads";
 
 /** A page "Skip the feeds" can send you to instead of a feed. `{user}` is the signed-in account. */
 export interface RedirectChoice {
@@ -129,84 +109,8 @@ const HOME = ["home"] as const;
 const DISCOVERY = ["discovery"] as const;
 const ANYWHERE = ["*"] as const;
 
-const path = (url: URL): string => url.pathname.replace(/\/+$/, "") || "/";
-
-const CLASSIFIERS: Record<ControlSiteId, (p: string) => Route | undefined> = {
-  youtube(p) {
-    if (p === "/") return "home";
-    if (/^\/shorts(\/|$)/.test(p)) return "shorts";
-    if (/^\/(feed\/(trending|explore)|gaming)$/.test(p)) return "discovery";
-    if (p === "/watch") return "detail";
-    if (p === "/results") return "search";
-  },
-  x(p) {
-    if (p === "/home" || p === "/") return "home";
-    if (/^\/explore(\/|$)/.test(p)) return "discovery";
-    if (p === "/search") return "search";
-    if (/^\/(messages|i\/chat)(\/|$)/.test(p)) return "messages";
-    if (/^\/[^/]+\/status\/[^/]+$/.test(p)) return "detail";
-    if (
-      /^\/[^/]+$/.test(p) &&
-      !/^\/(settings|notifications|compose|i|login|logout|signup)$/.test(p)
-    )
-      return "profile";
-  },
-  reddit(p) {
-    // Front page, r/popular, and r/all, including their sort tabs (/best, /r/all/new, ...).
-    if (p === "/" || /^(\/r\/(popular|all))?(\/(best|hot|new|top|rising))?$/.test(p)) return "home";
-    if (/\/comments\//.test(p)) return "detail";
-    if (/^\/(message|chat)(\/|$)/.test(p)) return "messages";
-    if (p === "/search" || /^\/r\/[^/]+\/search$/.test(p)) return "search";
-    if (/^\/(r|user|u)\/[^/]+$/.test(p)) return "profile";
-  },
-  instagram(p) {
-    if (p === "/") return "home";
-    if (p === "/explore") return "discovery";
-    // The Reels tab rewrites its URL to /reels/<id>/ while scrolling; shared links use /reel/<id>/.
-    if (p === "/reels" || p === "/reel" || /^\/reels\/[^/]+$/.test(p)) return "shorts";
-    if (/^\/reel\/[^/]+$/.test(p)) return "detail";
-    if (/^\/direct(\/|$)/.test(p)) return "messages";
-    if (/^\/(p|tv)\/[^/]+$/.test(p)) return "detail";
-    if (/^\/[^/]+$/.test(p) && !/^\/(accounts|about|legal|stories)$/.test(p)) return "profile";
-  },
-  tiktok(p) {
-    if (p === "/" || p === "/foryou" || p === "/following") return "home";
-    if (p === "/explore") return "discovery";
-    if (p === "/live") return "live";
-    if (p === "/search") return "search";
-    if (/^\/messages(\/|$)/.test(p)) return "messages";
-    if (/^\/@[^/]+\/video\/[^/]+$/.test(p)) return "detail";
-    if (/^\/@[^/]+$/.test(p)) return "profile";
-  },
-  facebook(p) {
-    if (p === "/" || p === "/home.php") return "home";
-    if (p === "/reel" || p === "/reels") return "shorts";
-    if (/^\/messages(\/|$)/.test(p)) return "messages";
-    if (/^\/search(\/|$)/.test(p)) return "search";
-    if (p === "/watch" || p === "/gaming") return "discovery";
-    if (/\/(posts|videos|permalink)\//.test(p) || p === "/permalink.php" || p === "/photo.php")
-      return "detail";
-    if (p === "/profile.php" || p.startsWith("/people/")) return "profile";
-  },
-  linkedin(p) {
-    if (p === "/" || /^\/feed(\/(foryou|following|network))?$/.test(p)) return "home";
-    if (/^\/messaging(\/|$)/.test(p)) return "messages";
-    if (/^\/search(\/|$)/.test(p)) return "search";
-    if (/^\/in\/[^/]+$/.test(p)) return "profile";
-    if (p.startsWith("/feed/update/") || p.startsWith("/posts/")) return "detail";
-  },
-  threads(p) {
-    if (p === "/" || p === "/following" || p === "/for_you") return "home";
-    if (p === "/search") return "search";
-    if (/^\/messages(\/|$)/.test(p)) return "messages";
-    if (/^\/@[^/]+\/post\/[^/]+$/.test(p)) return "detail";
-    if (/^\/@[^/]+$/.test(p)) return "profile";
-  },
-};
-
-const REDIRECTS: Record<ControlSiteId, Redirect> = {
+const REDIRECTS: Record<ControlSiteId, Omit<Redirect, "routes">> = {
   youtube: {
-    routes: ["home", "discovery"],
     skips: "Home and Explore send you to the page below; Shorts open in the normal player.",
     choices: [
       { label: "Subscriptions", path: "/feed/subscriptions" },
@@ -215,7 +119,6 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   x: {
-    routes: ["home", "discovery"],
     skips: "Home and Explore send you to the page below.",
     choices: [
       { label: "Notifications", path: "/notifications" },
@@ -224,7 +127,6 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   reddit: {
-    routes: ["home"],
     skips: "Home, Popular and All send you to the page below.",
     choices: [
       { label: "Saved", path: "/user/me/saved/" },
@@ -232,7 +134,6 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   instagram: {
-    routes: ["home", "discovery", "shorts"],
     skips: "Home, Explore and Reels send you to the page below.",
     choices: [
       { label: "Messages", path: "/direct/inbox/" },
@@ -241,12 +142,10 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   tiktok: {
-    routes: ["home", "discovery", "live"],
     skips: "For You, Following, Explore and Live send you to the page below.",
     choices: [{ label: "Messages", path: "/messages" }],
   },
   facebook: {
-    routes: ["home", "shorts", "discovery"],
     skips: "Home, Reels and Watch send you to the page below.",
     choices: [
       { label: "Notifications", path: "/notifications" },
@@ -255,7 +154,6 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   linkedin: {
-    routes: ["home"],
     skips: "The home feed sends you to the page below.",
     choices: [
       { label: "Notifications", path: "/notifications/" },
@@ -264,7 +162,6 @@ const REDIRECTS: Record<ControlSiteId, Redirect> = {
     ],
   },
   threads: {
-    routes: ["home"],
     skips: "For You and Following send you to the page below.",
     choices: [
       { label: "Activity", path: "/activity" },
@@ -278,8 +175,8 @@ const site = (id: ControlSiteId, label: string, features: Feature[]): ControlSit
   label,
   hosts: SITE_HOSTS[id],
   features,
-  redirect: REDIRECTS[id],
-  classify: (url) => CLASSIFIERS[id](path(url)) ?? "other",
+  redirect: { ...REDIRECTS[id], routes: FEEDS[id].routes },
+  classify: (url) => classify(id, url),
 });
 
 export const CONTROL_SITES: readonly ControlSite[] = [
@@ -616,8 +513,9 @@ export const controlSiteById = (id: string): ControlSite | undefined =>
 export const controlSiteForHost = (host: string): ControlSite | undefined =>
   CONTROL_SITES.find((s) => s.hosts.includes(host.toLowerCase()));
 
-export const featureClass = (siteId: string, featureId: string): string =>
-  `uh-social-${siteId}-${featureId}`;
+export type { ControlSiteId, Route } from "./routes.ts";
+
+export { featureClass } from "./routes.ts";
 
 /** Route- and feature-gated CSS for one site; inert until the matching <html> state is set. */
 export const compileSiteCss = (s: ControlSite): string =>
